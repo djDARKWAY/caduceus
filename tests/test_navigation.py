@@ -5,6 +5,7 @@ import pytest
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
 from caduceus.controllers.menus import (
+    ANALYSIS_MENU,
     CLEANUP_MENU,
     MAIN_MENU,
     MAINTENANCE_MENU,
@@ -85,13 +86,13 @@ def test_backspace_on_the_main_menu_changes_nothing() -> None:
 
 
 def test_option_without_a_screen_shows_a_notice_that_only_backspace_closes() -> None:
-    navigation = press_all(Key.ENTER)
+    navigation = press_all(Key.ENTER, Key.DOWN, Key.ENTER)  # a análise rápida, ainda por fazer
     assert navigation.notice
     assert press(navigation, Key.BACK).notice is None
     for key in (Key.OTHER, Key.ENTER, Key.UP, Key.DOWN):
         assert press(navigation, key) == navigation
     assert press(navigation, Key.QUIT).finished
-    assert press(navigation, Key.BACK).menu is MAIN_MENU
+    assert press(navigation, Key.BACK).menu is ANALYSIS_MENU
 
 
 def test_enter_on_an_action_starts_it_straight_away() -> None:

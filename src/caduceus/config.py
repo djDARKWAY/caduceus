@@ -55,3 +55,14 @@ POWERSHELL_TIMEOUT_SECONDS = 60   # tempo máximo de uma consulta ao PowerShell
 WINGET_TIMEOUT_SECONDS     = 120  # tempo máximo da lista de atualizações do winget
 WINGET_CACHE_SECONDS       = 120  # durante quanto tempo se reaproveita a última lista do winget
 EXPLORER_EXE              = "explorer.exe"  # executável da shell, dentro de %WINDIR%
+
+# ==============================================================================
+# 8. ANALYSIS
+# ==============================================================================
+DISK_FREE_ATTENTION_PERCENT  = 20    # abaixo deste espaço livre, a unidade pede atenção
+DISK_FREE_PROBLEM_PERCENT    = 10    # abaixo deste, o espaço livre é um problema
+CLEANUP_GAIN_ATTENTION_MB    = 1024  # a partir deste ganho estimado, a análise sugere limpar
+STARTUP_MANY_PROGRAMS        = 10    # a partir de tantos programas de arranque, pede atenção
+MEMORY_USE_ATTENTION_PERCENT = 80    # a partir desta memória em uso, pede atenção
+MEMORY_USE_PROBLEM_PERCENT   = 90    # a partir desta, a memória em uso é um problema
+UPTIME_ATTENTION_DAYS        = 7     # a partir de tantos dias sem reiniciar, pede atenção

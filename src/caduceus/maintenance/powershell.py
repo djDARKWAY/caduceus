@@ -8,6 +8,7 @@ problemas de aspas nem de caracteres.
 """
 
 import base64
+import json
 import os
 import subprocess
 from collections.abc import Mapping
@@ -41,6 +42,20 @@ def run_powershell(script: str) -> str | None:
     if result.returncode != 0:
         return None
     return result.stdout.decode("utf-8", errors="replace")
+
+
+def json_records(output: str | None) -> list[dict[str, object]] | None:
+    """Os objetos da lista JSON que um script escreveu (`ConvertTo-Json -InputObject @(...)`), ou
+    None se o script falhou ou não escreveu uma lista legível."""
+    if output is None:
+        return None
+    try:
+        records = json.loads(output)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(records, list):
+        return None
+    return [record for record in records if isinstance(record, dict)]
 
 
 def run_powershell_with_progress(

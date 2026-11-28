@@ -5,13 +5,22 @@ from dataclasses import replace
 import pytest
 from rich.console import Console
 
+from caduceus.analysis.findings import Analysis, Finding, Status
 from caduceus.config import SELECTED_STYLE, WINDOW_LINES
 from caduceus.controllers import tables
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import Menu, MenuItem, item_label
-from caduceus.controllers.menus import CLEANUP_MENU, MAIN_MENU, PERFORMANCE_MENU, SETTINGS_MENU
-from caduceus.controllers.navigation import Navigation, press
+from caduceus.controllers.menus import (
+    ANALYSIS_CHECKS_MENU,
+    ANALYSIS_MENU,
+    CLEANUP_MENU,
+    MAIN_MENU,
+    PERFORMANCE_MENU,
+    SETTINGS_MENU,
+)
+from caduceus.controllers.navigation import Navigation, complete, press
 from caduceus.controllers.tables import programs_menu, startup_menu, updates_menu
+from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.apps.installed_programs import InstalledProgram
 from caduceus.maintenance.apps.winget_upgrades import UpgradableApp
 from caduceus.maintenance.performance import power_plan
@@ -233,3 +242,52 @@ def test_the_controls_stay_above_a_free_last_line_whatever_the_screen_shows() ->
         assert lines[-2].startswith("  ↑ Up")
         assert not lines[-1].strip()
         assert len(lines) == WINDOW_LINES
+
+
+def test_an_area_report_shows_its_state_each_check_and_what_can_be_done() -> None:
+    analysis = Analysis(
+        (
+            Finding(
+                "analysis.disk.free",
+                "analysis.disk.free.result",
+                Status.ATTENTION,
+                {"drive": "C:", "free": 15 * 1024**3, "size": 100 * 1024**3, "percent": "15"},
+            ),
+            Finding(
+                "analysis.disk.health", "analysis.disk.health.healthy", Status.OK, {"name": "SSD"}
+            ),
+            Finding("analysis.disk.hibernation", "setting.off"),
+        ),
+        ("analysis.disk.suggestion.space",),
+    )
+    navigation = Navigation(
+        menus=(MAIN_MENU, ANALYSIS_MENU, ANALYSIS_CHECKS_MENU), selected=(0, 0, 0)
+    )
+    report = complete(navigation, Outcome(0, 0, analysis=analysis))
+
+    lines = screen_lines(report)
+    text = "\n".join(lines)
+
+    assert any(line.strip() == "Disk and cleanup  ATTENTION" for line in lines)
+    assert "Free space on C:" in text and "15.0 GB of 100.0 GB (15%)" in text
+    assert "Health of SSD" in text and "Healthy" in text
+    assert "What you can do:" in text
+    assert lines[-2].strip() == "ENTER Back"
+    assert len(lines) == WINDOW_LINES
+
+
+def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_area() -> None:
+    assert [item.label_key for item in ANALYSIS_MENU.items] == [
+        "analysis.one_by_one",
+        "analysis.quick",
+        "analysis.full",
+    ]
+    assert [item.label_key for item in ANALYSIS_CHECKS_MENU.items] == [
+        "analysis.disk",
+        "analysis.startup",
+        "analysis.memory",
+        "analysis.programs",
+        "analysis.security",
+        "analysis.devices",
+    ]
+    assert all(item.action is not None for item in ANALYSIS_CHECKS_MENU.items)

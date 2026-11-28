@@ -1,0 +1,65 @@
+"""
+Arranque
+
+Conta os programas e serviços que arrancam com o Windows (os que estão ligados), quantos têm
+impacto alto (pela memória que usam agora, como na tabela dos programas de arranque) e as tarefas
+agendadas de arranque, e lê o plano de energia ativo.
+"""
+
+from collections.abc import Sequence
+
+from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.config import STARTUP_MANY_PROGRAMS
+from caduceus.maintenance.actions import Outcome, Report, Step
+from caduceus.maintenance.performance.power_plan import active_plan
+from caduceus.maintenance.performance.scheduled_tasks import list_scheduled_tasks
+from caduceus.maintenance.performance.startup_programs import (
+    StartupEntry,
+    impact_of,
+    is_enabled,
+    list_startup_entries,
+)
+
+_TOP_HIGH_IMPACT = 3
+
+
+def startup_analysis(enabled: Sequence[StartupEntry], tasks: int, plan_key: str) -> Analysis:
+    """O relatório do arranque: os programas ligados, as tarefas ligadas e o plano de energia."""
+    high = sorted(
+        (entry for entry in enabled if impact_of(entry.memory_bytes) == "high"),
+        key=lambda entry: -(entry.memory_bytes or 0),
+    )
+    many = len(enabled) >= STARTUP_MANY_PROGRAMS
+    findings = (
+        Finding(
+            "analysis.startup.programs",
+            "analysis.count",
+            Status.ATTENTION if many else Status.OK,
+            {"count": str(len(enabled))},
+        ),
+        Finding(
+            "analysis.startup.high",
+            "analysis.count",
+            Status.ATTENTION if high else Status.OK,
+            {"count": str(len(high))},
+        ),
+        *(
+            Finding(
+                "analysis.startup.high_item",
+                "analysis.size",
+                values={"name": entry.label, "size": entry.memory_bytes or 0},
+            )
+            for entry in high[:_TOP_HIGH_IMPACT]
+        ),
+        Finding("analysis.startup.tasks", "analysis.count", values={"count": str(tasks)}),
+        Finding("analysis.startup.power_plan", plan_key),
+    )
+    suggestions = ("analysis.startup.suggestion",) if many or high else ()
+    return Analysis(findings, suggestions)
+
+
+def analyze_startup(report: Report) -> Outcome:
+    report(Step("analysis.startup.step", 0, 0))
+    enabled = [entry for entry in list_startup_entries() if is_enabled(entry)]
+    tasks = sum(task.enabled for task in list_scheduled_tasks())
+    return Outcome(0, 0, analysis=startup_analysis(enabled, tasks, active_plan()))

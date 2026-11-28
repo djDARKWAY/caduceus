@@ -6,6 +6,12 @@ ficheiros de idiomas, pelas chaves aqui indicadas. Juntar um menu ou uma opção
 menus que se criam ao abrir (as tabelas) estão em `tables.py`.
 """
 
+from caduceus.analysis.devices import analyze_devices
+from caduceus.analysis.disk import analyze_disk
+from caduceus.analysis.memory import analyze_memory
+from caduceus.analysis.programs import analyze_programs
+from caduceus.analysis.security import analyze_security
+from caduceus.analysis.startup import analyze_startup
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
 from caduceus.controllers.tables import (
     drives_menu,
@@ -310,10 +316,64 @@ SETTINGS_MENU = Menu(
     ),
 )
 
+# As estimativas das limpezas, pela ordem do menu, que a análise do disco soma sem limpar nada
+_CLEANUP_ESTIMATES = tuple(
+    (item.label_key, item.estimate) for item in CLEANUP_MENU.items if item.estimate is not None
+)
+
+ANALYSIS_CHECKS_MENU = Menu(
+    "analysis.one_by_one.title",
+    (
+        MenuItem(
+            "analysis.disk",
+            action=analyze_disk(_CLEANUP_ESTIMATES),
+            description_key="analysis.disk.description",
+        ),
+        MenuItem(
+            "analysis.startup",
+            action=analyze_startup,
+            description_key="analysis.startup.description",
+        ),
+        MenuItem(
+            "analysis.memory",
+            action=analyze_memory,
+            description_key="analysis.memory.description",
+        ),
+        MenuItem(
+            "analysis.programs",
+            action=analyze_programs,
+            description_key="analysis.programs.description",
+        ),
+        MenuItem(
+            "analysis.security",
+            action=analyze_security,
+            description_key="analysis.security.description",
+        ),
+        MenuItem(
+            "analysis.devices",
+            action=analyze_devices,
+            description_key="analysis.devices.description",
+        ),
+    ),
+)
+
+ANALYSIS_MENU = Menu(
+    "analysis.title",
+    (
+        MenuItem(
+            "analysis.one_by_one",
+            ANALYSIS_CHECKS_MENU,
+            description_key="analysis.one_by_one.description",
+        ),
+        MenuItem("analysis.quick", description_key="analysis.quick.description"),
+        MenuItem("analysis.full", description_key="analysis.full.description"),
+    ),
+)
+
 MAIN_MENU = Menu(
     "menu.title",
     (
-        MenuItem("menu.scan", description_key="menu.scan.description"),
+        MenuItem("menu.scan", ANALYSIS_MENU, description_key="menu.scan.description"),
         MenuItem(
             "menu.maintenance",
             MAINTENANCE_MENU,

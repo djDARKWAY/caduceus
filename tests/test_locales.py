@@ -172,3 +172,20 @@ def test_every_text_the_screens_use_exists(language: str) -> None:
         "performance.power_plan.other",
     }
     assert all(texts.get(key) for key in used)
+
+
+ANALYSIS_DIR = Path(__file__).parent.parent / "src" / "caduceus" / "analysis"
+TEXT_KEY = re.compile(r'"((?:analysis|setting)\.[a-z_.]+)"')
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_text_the_pc_analysis_reports_use_exists(language: str) -> None:
+    texts = read_locale(language)
+    used = {
+        key
+        for source in ANALYSIS_DIR.glob("*.py")
+        for key in TEXT_KEY.findall(source.read_text("utf-8"))
+    }
+
+    assert used
+    assert [key for key in sorted(used) if not texts.get(key)] == []

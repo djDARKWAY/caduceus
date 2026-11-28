@@ -5,6 +5,7 @@ Só desenho: o cabeçalho, o menu atual, o aviso e a linha de teclas de controlo
 """
 
 import shutil
+from collections.abc import Mapping
 
 from rich import box
 from rich.console import Console, Group, RenderableType
@@ -18,6 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from caduceus import __version__
+from caduceus.analysis.findings import Analysis, Status
 from caduceus.config import (
     CLEANUP_MIN_AGE_HOURS,
     CONFIRM_WIDTH,
@@ -91,6 +93,13 @@ _SORT_MARKS = {False: "▲", True: "▼"}  # ordem crescente e decrescente
 _SORT_MARK_WIDTH = 2  # o espaço e a seta que se juntam ao título da coluna ordenada
 # O aviso de administrador fica ao nível dos títulos das colunas (a segunda linha do menu)
 _TABLE_WARNING_LINE = 2
+_CHECK_WIDTH = 40  # largura máxima da coluna do que se verificou, no relatório da análise
+_STATUS_STYLES = {
+    Status.OK: ACCENT,
+    Status.UNCHECKED: "dim",
+    Status.ATTENTION: WARNING,
+    Status.PROBLEM: DANGER,
+}
 
 
 def _render_header(texts: Texts, administrator: bool) -> RenderableType:
@@ -501,17 +510,72 @@ def _render_unfinished(texts: Texts, outcome: Outcome) -> RenderableType | None:
     return Group(*lines) if lines else None
 
 
+def _beside(table: RenderableType, notes: RenderableType | None) -> RenderableType:
+    """As notas à direita da tabela, a começar ao nível dos títulos das colunas."""
+    if notes is None:
+        return table
+    layout = Table.grid(padding=(0, 0, 0, DETAIL_GAP))
+    layout.add_column(no_wrap=True)
+    layout.add_column(max_width=DETAIL_WIDTH)
+    layout.add_row(table, Group(Text(""), notes))
+    return layout
+
+
 def _render_outcome(texts: Texts, title: str, outcome: Outcome) -> RenderableType:
-    body: RenderableType = _render_breakdown(texts, outcome)
-    unfinished = _render_unfinished(texts, outcome)
-    if unfinished is not None:
-        # A lista fica à direita da tabela, a começar ao nível dos títulos das colunas
-        layout = Table.grid(padding=(0, 0, 0, DETAIL_GAP))
-        layout.add_column(no_wrap=True)
-        layout.add_column(max_width=DETAIL_WIDTH)
-        layout.add_row(body, Group(Text(""), unfinished))
-        body = layout
+    body = _beside(_render_breakdown(texts, outcome), _render_unfinished(texts, outcome))
     return Padding(Group(Text(title, style=f"bold {ACCENT}"), body), _BODY_PADDING)
+
+
+def _analysis_text(texts: Texts, key: str, values: Mapping[str, int | str]) -> str:
+    """O texto com os valores da verificação; um número é um tamanho, mostrado na maior unidade."""
+    shown = {name: format_size(v) if isinstance(v, int) else v for name, v in values.items()}
+    return texts[key].format(**shown)
+
+
+def _status_text(texts: Texts, status: Status | None) -> Text:
+    if status is None:
+        return Text("")
+    return Text(texts[status.value], style=_STATUS_STYLES[status])
+
+
+def _render_findings(texts: Texts, analysis: Analysis) -> RenderableType:
+    table = Table(box=box.SIMPLE_HEAD, header_style=f"bold {ACCENT}", pad_edge=False)
+    table.add_column(
+        texts["analysis.column.check"], no_wrap=True, overflow="ellipsis", max_width=_CHECK_WIDTH
+    )
+    table.add_column(texts["analysis.column.result"], no_wrap=True)
+    table.add_column(texts["analysis.column.state"], no_wrap=True)
+    for finding in analysis.findings:
+        table.add_row(
+            _analysis_text(texts, finding.label_key, finding.values),
+            _analysis_text(texts, finding.result_key, finding.values),
+            _status_text(texts, finding.status),
+        )
+    return table
+
+
+def _render_suggestions(texts: Texts, analysis: Analysis) -> RenderableType | None:
+    """O que o utilizador pode fazer, um marcador por sugestão, ou None se não há nada."""
+    if not analysis.suggestion_keys:
+        return None
+    lines: list[RenderableType] = [Text(texts["analysis.suggestions"], style=WARNING)]
+    for key in analysis.suggestion_keys:
+        item = Table.grid(padding=(0, 1, 0, 0))
+        item.add_column(no_wrap=True)
+        item.add_column(overflow="fold")
+        item.add_row(Text(BULLET, style=WARNING), Text(texts[key], style=WARNING))
+        lines.append(item)
+    return Group(*lines)
+
+
+def _render_analysis(texts: Texts, title: str, analysis: Analysis) -> RenderableType:
+    """O relatório de uma área da análise: o estado geral junto ao título, uma linha por
+    verificação e, à direita, o que o utilizador pode fazer."""
+    heading = Text(title, style=f"bold {ACCENT}")
+    heading.append("  ")
+    heading.append_text(_status_text(texts, analysis.status))
+    body = _beside(_render_findings(texts, analysis), _render_suggestions(texts, analysis))
+    return Padding(Group(heading, body), _BODY_PADDING)
 
 
 def _confirm_content_lines() -> int:
@@ -601,11 +665,15 @@ def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
             _render_confirmation(texts, navigation, navigation.item, confirm_key),
             CONFIRM_HINTS,
         )
-    if navigation.outcome is not None:
+    outcome = navigation.outcome
+    if outcome is not None:
         title = item_label(texts, navigation.item)
-        return _frame(
-            texts, navigation, _render_outcome(texts, title, navigation.outcome), OUTCOME_HINTS
+        body = (
+            _render_analysis(texts, title, outcome.analysis)
+            if outcome.analysis is not None
+            else _render_outcome(texts, title, outcome)
         )
+        return _frame(texts, navigation, body, OUTCOME_HINTS)
     return _frame(texts, navigation, _render_menu(texts, navigation), _menu_hints(navigation))
 
 

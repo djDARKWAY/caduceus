@@ -54,13 +54,28 @@ _adjust_privilege.argtypes = [
 _adjust_privilege.restype = wintypes.LONG
 
 
-def _free_memory_bytes() -> int | None:
+def _memory_lists() -> _MemoryLists | None:
     lists = _MemoryLists()
     if _query_memory_lists(
         _MEMORY_LIST_INFORMATION, ctypes.byref(lists), ctypes.sizeof(lists), None
     ):
         return None
+    return lists
+
+
+def _free_memory_bytes() -> int | None:
+    lists = _memory_lists()
+    if lists is None:
+        return None
     return (int(lists.zeroed) + int(lists.free)) * mmap.PAGESIZE
+
+
+def standby_memory_bytes() -> int | None:
+    """A memória em standby (a cache que o Windows guarda), ou None se não se consegue ler."""
+    lists = _memory_lists()
+    if lists is None:
+        return None
+    return sum(int(pages) for pages in lists.standby_by_priority) * mmap.PAGESIZE
 
 
 def _purge_standby() -> bool:

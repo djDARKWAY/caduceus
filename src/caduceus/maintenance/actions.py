@@ -3,11 +3,14 @@ Ações
 
 Os tipos comuns a todas as ações da Manutenção manual: o passo em curso (para a barra de
 progresso), o resultado (com uma linha por categoria) e a forma de uma ação. Cada ação vive num
-ficheiro de `maintenance/free_space/`, `maintenance/performance/` ou `maintenance/apps/`.
+ficheiro de `maintenance/free_space/`, `maintenance/performance/` ou `maintenance/apps/`. As áreas
+da Análise do PC (`analysis/`) são também ações, cujo resultado traz o relatório da área.
 """
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+
+from caduceus.analysis.findings import Analysis
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,7 @@ class Outcome:
     quit_after: bool = False  # a ação pede que o Caduceus feche (por exemplo, ao reabrir)
     notice: str | None = None  # a chave de um aviso a mostrar em vez do resultado
     freed_key: str = "result.freed"
+    analysis: Analysis | None = None  # o relatório de uma área da Análise do PC, em vez das linhas
 
     @property
     def items_counted(self) -> bool:
