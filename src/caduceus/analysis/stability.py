@@ -8,7 +8,7 @@ o Windows regista no arranque seguinte) e as falhas de programas (evento 1000 do
 Error), com os que mais falham. Nenhuma destas leituras exige administrador.
 """
 
-from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.analysis.findings import Analysis, Finding, Status, as_children, grouped
 from caduceus.config import (
     APP_CRASH_ATTENTION,
     APP_CRASH_WINDOW_DAYS,
@@ -133,7 +133,7 @@ def stability_analysis(records: list[dict[str, object]] | None) -> Analysis:
         for record in records
         if record.get("Kind") == "crash"
     ]
-    findings = (shutdowns, bugchecks, crashes, *programs)
+    findings = grouped([shutdowns], [bugchecks], [crashes, *as_children(programs)])
     suggestions = (
         *(("analysis.stability.suggestion.shutdowns",) if shutdowns.needs_action else ()),
         *(("analysis.stability.suggestion.bugchecks",) if bugchecks.needs_action else ()),

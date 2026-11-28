@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 
+from caduceus.controllers.keys import Key
 from caduceus.maintenance.actions import Action, Estimator
 
 
@@ -17,6 +18,18 @@ class AdminNeed(Enum):
 
     SOME = "admin.some"
     ALL = "admin.all"
+
+
+@dataclass(frozen=True)
+class Shortcut:
+    """Um atalho do relatório de uma opção: carregar a tecla leva logo a outro menu, descrito pelas
+    chaves das opções que se escolheriam a partir do menu principal. `key_label` e `label_key` são o
+    que a linha de teclas mostra."""
+
+    key: Key
+    key_label: str
+    label_key: str
+    path: tuple[str, ...]
 
 
 # Sem submenu, ação nem quits, a opção ainda não tem ecrã e mostra um aviso.
@@ -35,7 +48,8 @@ class AdminNeed(Enum):
 # `refreshes_menu`, as ações que mudam a lista (por exemplo, desinstalar), que volta a criar-se
 # quando o utilizador sai do resultado; `unavailable`, a opção que não se aplica ao que o menu
 # descreve (esbatida e saltada pelo cursor, mas sempre visível); `value`, o valor atual da opção
-# (a chave do texto traduzido), mostrado ao lado do nome quando a opção troca entre valores.
+# (a chave do texto traduzido), mostrado ao lado do nome quando a opção troca entre valores;
+# `shortcuts`, as teclas que, no relatório da opção, levam logo a outros menus.
 @dataclass(frozen=True)
 class MenuItem:
     label_key: str
@@ -62,6 +76,7 @@ class MenuItem:
     refreshes_menu: bool = False
     unavailable: bool = False
     value: Callable[[], str] | None = None
+    shortcuts: tuple[Shortcut, ...] = ()
 
 
 # `columns` são os títulos (a chave do texto) e a largura das colunas das células das opções,

@@ -16,6 +16,8 @@ from caduceus.analysis.findings import (
     Analysis,
     Finding,
     Status,
+    as_children,
+    grouped,
     needs_administrator,
     needs_attention,
 )
@@ -252,9 +254,11 @@ def gain_findings(gains: Sequence[tuple[str, int]]) -> list[Finding]:
             {"size": total, "limit": str(CLEANUP_GAIN_ATTENTION_MB // 1024)},
             reason_key="analysis.reason.cleanup_gain",
         ),
-        *(
-            Finding(label_key, _APPROXIMATE, values={"size": gain})
-            for label_key, gain in largest[:_TOP_CLEANUPS]
+        *as_children(
+            [
+                Finding(label_key, _APPROXIMATE, values={"size": gain})
+                for label_key, gain in largest[:_TOP_CLEANUPS]
+            ]
         ),
     ]
 
@@ -323,16 +327,17 @@ def analyze_disk(estimators: Sequence[tuple[str, Estimator]]) -> Action:
         disks = json_records(run_powershell(_DISKS_SCRIPT))
         drives = drive_findings(list_drives())
         health = health_findings(disks)
-        extra = [
+        models = [
             *model_findings(disks),
             *([trim_finding(run_powershell(_TRIM_SCRIPT))] if has_ssd(disks) else []),
-            *reliability_findings(
-                json_records(run_powershell(_RELIABILITY_SCRIPT)) if administrator else None,
-                administrator,
-            ),
         ]
+        counters = reliability_findings(
+            json_records(run_powershell(_RELIABILITY_SCRIPT)) if administrator else None,
+            administrator,
+        )
+        extra = [*models, *counters]
         gains = _estimate_gains(estimators, report)
-        findings = (*drives, *health, *extra, *gains, _hibernation_finding())
+        findings = grouped(drives, [*health, *models], counters, gains, [_hibernation_finding()])
         suggestions = disk_suggestions(drives, health, gains, extra)
         return Outcome(0, 0, analysis=Analysis(findings, suggestions))
 

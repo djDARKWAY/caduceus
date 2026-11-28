@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from rich.console import Console
 
-from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.analysis.findings import Analysis, Finding, Status, as_children, grouped
 from caduceus.config import SELECTED_STYLE, WINDOW_LINES
 from caduceus.controllers import tables
 from caduceus.controllers.keys import Key
@@ -272,7 +272,7 @@ def test_an_area_report_shows_its_state_each_check_and_what_can_be_done() -> Non
     assert "Free space on C:" in text and "15.0 GB of 100.0 GB (15%)" in text
     assert "Health of SSD" in text and "Healthy" in text
     assert "What you can do:" in text
-    assert lines[-2].strip() == "ENTER Back"
+    assert lines[-2].strip() == "ENTER Back   C Disk cleanup"
     assert len(lines) == WINDOW_LINES
 
 
@@ -291,5 +291,50 @@ def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_a
         "analysis.stability",
         "analysis.devices",
         "analysis.system",
+        "analysis.hardware",
     ]
     assert all(item.action is not None for item in ANALYSIS_CHECKS_MENU.items)
+
+
+def test_report_groups_are_apart_and_the_details_of_a_check_are_indented_under_it() -> None:
+    analysis = Analysis(
+        grouped(
+            [Finding("analysis.stability.crashes", "analysis.count", Status.OK, {"count": "2"})]
+            + as_children(
+                [
+                    Finding(
+                        "analysis.stability.crash_program",
+                        "analysis.count",
+                        values={"name": "game.exe", "count": "2"},
+                    )
+                ]
+            ),
+            [Finding("analysis.stability.bugchecks", "analysis.count", Status.OK, {"count": "0"})],
+        )
+    )
+    navigation = Navigation(
+        menus=(MAIN_MENU, ANALYSIS_MENU, ANALYSIS_CHECKS_MENU), selected=(0, 0, 5)
+    )
+
+    lines = screen_lines(complete(navigation, Outcome(0, 0, analysis=analysis)))
+
+    crashes = next(i for i, line in enumerate(lines) if "Program crashes" in line)
+    assert "└ game.exe" in lines[crashes + 1]  # o detalhe vem logo a seguir, recuado
+    assert not lines[crashes + 2].strip()  # e o grupo seguinte fica separado por uma linha livre
+    assert "Blue screens" in lines[crashes + 3]
+
+
+def test_an_area_with_shortcuts_shows_their_keys_in_the_controls_and_the_others_do_not() -> None:
+    programs = next(i for i in ANALYSIS_CHECKS_MENU.items if i.label_key == "analysis.programs")
+    memory = next(i for i in ANALYSIS_CHECKS_MENU.items if i.label_key == "analysis.memory")
+    report = Outcome(0, 0, analysis=Analysis(()))
+
+    def controls(item: MenuItem) -> str:
+        index = ANALYSIS_CHECKS_MENU.items.index(item)
+        navigation = Navigation(
+            menus=(MAIN_MENU, ANALYSIS_MENU, ANALYSIS_CHECKS_MENU), selected=(0, 0, index)
+        )
+        return screen_lines(complete(navigation, report))[-2].strip()
+
+    assert controls(programs) == "ENTER Back   U Updates   I Installed programs"
+    assert controls(memory) == "ENTER Back"

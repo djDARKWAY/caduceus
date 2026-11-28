@@ -1,3 +1,4 @@
+import ctypes
 import json
 import winreg
 from datetime import date
@@ -16,7 +17,13 @@ from caduceus.analysis.disk import (
     reliability_findings,
     trim_finding,
 )
-from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.analysis.findings import Analysis, Finding, Status, as_children, grouped
+from caduceus.analysis.hardware import (
+    Display,
+    display_findings,
+    hardware_analysis,
+    memory_findings,
+)
 from caduceus.analysis.memory import memory_analysis, modules_finding, pagefile_finding
 from caduceus.analysis.programs import programs_analysis
 from caduceus.analysis.security import (
@@ -559,12 +566,13 @@ def test_windows_10_uses_its_own_dates_and_other_editions_or_versions_are_not_ch
     assert support_finding(os_record("99H9", 30000), today).status is Status.UNCHECKED
 
 
-def test_the_system_report_lists_windows_hardware_and_flags_only_the_support() -> None:
+def test_the_system_report_groups_windows_the_motherboard_and_the_network() -> None:
     records: list[dict[str, object]] = [
         os_record("25H2", 26200),
-        {"Kind": "cpu", "Name": "Some CPU", "Cores": 6, "Threads": 12},
-        {"Kind": "gpu", "Name": "Some GPU", "Driver": "1.2", "Date": "2026-01-01"},
+        {"Kind": "board", "Name": "ASUS", "Model": "PRIME"},
         {"Kind": "bios", "Name": "Maker", "Version": "1", "Date": "2026-05-08"},
+        {"Kind": "network", "Name": "Intel NIC", "State": "Up", "Speed": "1 Gbps"},
+        {"Kind": "network", "Name": "Wi-Fi", "State": "Disconnected", "Speed": "0 bps"},
     ]
 
     analysis = system_analysis(records, date(2026, 11, 28))
@@ -573,12 +581,148 @@ def test_the_system_report_lists_windows_hardware_and_flags_only_the_support() -
         "analysis.system.windows",
         "analysis.system.support",
         "analysis.system.installed",
-        "analysis.system.cpu",
-        "analysis.system.gpu",
+        "analysis.system.board",
         "analysis.system.bios",
+        "analysis.system.network",
+        "analysis.system.network",
+    ]
+    assert [f.starts_group for f in analysis.findings] == [
+        False,
+        False,
+        False,
+        True,
+        False,
+        True,
+        False,
     ]
     assert [f.status for f in analysis.findings if f.status is not None] == [Status.OK]
+    network = [f for f in analysis.findings if f.label_key == "analysis.system.network"]
+    assert [f.values["speed"] for f in network] == ["1 Gbps", "-"]  # sem ligação, não há velocidade
     ended = system_analysis([os_record("24H2", 26100)], date(2026, 11, 28))
     assert ended.status is Status.PROBLEM
     assert ended.suggestion_keys == ("analysis.system.suggestion.support",)
     assert system_analysis(None, date(2026, 11, 28)).status is Status.UNCHECKED
+
+
+def memory_records() -> list[dict[str, object]]:
+    return [
+        {
+            "Kind": "module",
+            "Slot": "DIMM A",
+            "Size": 16 * GB,
+            "Maker": "Kingston",
+            "Part": "KF3200",
+            "Speed": 2400,
+        },
+        {"Kind": "module", "Slot": "DIMM B", "Size": 8 * GB, "Maker": "", "Part": "", "Speed": 0},
+        {"Kind": "array", "Slots": 4, "MaxKb": 64 * 1024 * 1024},
+    ]
+
+
+def test_memory_lists_how_many_modules_of_how_many_slots_and_each_module() -> None:
+    summary, first, second = memory_findings(memory_records())
+
+    assert summary.result_key == "analysis.hardware.memory.result"
+    assert summary.values == {"used": "2", "slots": "4", "size": 24 * GB, "max": 64 * GB}
+    assert (first.child, second.child) == (True, True)
+    assert first.values == {
+        "slot": "DIMM A",
+        "size": 16 * GB,
+        "maker": "Kingston",
+        "part": "KF3200",
+        "speed": "2400",
+    }
+    assert (second.values["maker"], second.values["part"], second.values["speed"]) == (
+        "-",
+        "-",
+        "-",
+    )
+
+
+def test_memory_without_slot_data_counts_the_modules_and_unread_memory_is_unchecked() -> None:
+    only_modules = [record for record in memory_records() if record["Kind"] == "module"]
+
+    assert memory_findings(only_modules)[0].result_key == "analysis.hardware.memory.modules"
+    assert statuses(memory_findings([])) == [Status.UNCHECKED]
+
+
+def test_each_display_is_listed_with_its_name_resolution_and_whether_it_is_the_main_one() -> None:
+    displays = [
+        Display(1, 2560, 1440, 165, True, "SAM7489", "Generic PnP Monitor"),
+        Display(2, 1920, 1080, 144, False, "AOC2402", "Generic PnP Monitor"),
+        Display(3, 1280, 720, 60, False, "XXX0000", "Generic PnP Monitor"),
+    ]
+
+    summary, *rows = display_findings(displays, {"SAM7489": "Odyssey G5", "AOC2402": "24G2W1G4"})
+
+    assert summary.values["count"] == "3"
+    assert [row.values["name"] for row in rows] == ["Odyssey G5", "24G2W1G4", "Generic PnP Monitor"]
+    assert [row.result_key.endswith("primary") for row in rows] == [True, False, False]
+    assert rows[0].values["hertz"] == "165" and all(row.child for row in rows)
+    assert statuses(display_findings([], {})) == [Status.UNCHECKED]
+
+
+def test_the_hardware_report_groups_the_processor_and_graphics_memory_and_displays() -> None:
+    records: list[dict[str, object]] = [
+        {"Kind": "cpu", "Name": "Some CPU", "Cores": 6, "Threads": 12},
+        {"Kind": "gpu", "Name": "Some GPU", "Driver": "1.2", "Date": "2026-01-01"},
+        *memory_records(),
+        {"Kind": "monitor", "Code": "SAM7489", "Name": "Odyssey G5"},
+    ]
+    displays = [Display(1, 2560, 1440, 165, True, "SAM7489", "Generic PnP Monitor")]
+
+    analysis = hardware_analysis(records, displays)
+
+    assert [f.label_key for f in analysis.findings if not f.child] == [
+        "analysis.hardware.cpu",
+        "analysis.hardware.gpu",
+        "analysis.hardware.memory",
+        "analysis.hardware.displays",
+    ]
+    assert [f.starts_group for f in analysis.findings if not f.child] == [False, False, True, True]
+    assert analysis.status is Status.OK
+    assert hardware_analysis(None, []).status is Status.UNCHECKED
+
+
+def test_the_windows_display_structures_have_the_size_the_windows_api_expects() -> None:
+    from caduceus.analysis import hardware
+
+    assert ctypes.sizeof(hardware._DeviceMode) == 220
+    assert ctypes.sizeof(hardware._DisplayDevice) == 840
+
+
+def test_the_displays_this_pc_reports_are_read_with_a_resolution_and_one_main_display() -> None:
+    from caduceus.analysis.hardware import read_displays
+
+    displays = read_displays()
+
+    assert sum(display.primary for display in displays) <= 1
+    assert all(display.width > 0 and display.height > 0 for display in displays)
+
+
+def test_grouping_marks_the_start_of_each_group_but_the_first_and_skips_empty_ones() -> None:
+    a, b, c, d = (Finding(name, "r") for name in "abcd")
+
+    marked = grouped([a, b], [], [c], [d])
+
+    assert [(f.label_key, f.starts_group) for f in marked] == [
+        ("a", False),
+        ("b", False),
+        ("c", True),
+        ("d", True),
+    ]
+    assert grouped() == () and not grouped([a])[0].starts_group
+    assert all(f.child for f in as_children([a, b]))
+
+
+def test_the_crashes_of_each_program_are_children_of_the_total_and_each_group_is_apart() -> None:
+    analysis = stability_analysis(stability_records(5, 0, 6))
+
+    assert [
+        (f.label_key.rsplit(".", 1)[-1], f.child, f.starts_group) for f in analysis.findings
+    ] == [
+        ("shutdowns", False, False),
+        ("bugchecks", False, True),
+        ("crashes", False, True),
+        ("crash_program", True, False),
+    ]

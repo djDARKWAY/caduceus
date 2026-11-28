@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
 from caduceus.controllers.keys import Key
-from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, item_label
+from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut, item_label
 from caduceus.controllers.menus import MAIN_MENU
 from caduceus.maintenance.actions import Action, Outcome
 from caduceus.maintenance.free_space.run_all import run_all
@@ -263,12 +263,51 @@ def _reloads_menu(navigation: Navigation) -> bool:
     return _table_level(navigation) is not None
 
 
+def _shortcut(navigation: Navigation, key: Key) -> Shortcut | None:
+    """O atalho que a tecla aciona no relatório mostrado, se a opção do relatório o tiver."""
+    return next((s for s in navigation.item.shortcuts if s.key is key), None)
+
+
+def _jump_to_loader(shortcut: Shortcut) -> bool:
+    """Se o atalho acaba num menu que se cria ao abrir (que pode demorar)."""
+    menu: Menu | None = MAIN_MENU
+    target: MenuItem | None = None
+    for label_key in shortcut.path:
+        target = next((i for i in menu.items if i.label_key == label_key), None) if menu else None
+        menu = target.submenu if target is not None else None
+    return target is not None and target.submenu_loader is not None
+
+
+def _jump(navigation: Navigation, shortcut: Shortcut) -> Navigation:
+    """Sai do relatório e abre o menu do atalho, como se o utilizador o tivesse escolhido a partir
+    do menu principal (recuar passa por cada menu do caminho)."""
+    jumped = replace(
+        navigation,
+        menus=(MAIN_MENU,),
+        selected=(0,),
+        outcome=None,
+        notice=None,
+        confirming=False,
+        to_estimate=(),
+        estimates={},
+        sort=None,
+        parent_sorts=(),
+    )
+    for label_key in shortcut.path:
+        index = next(i for i, item in enumerate(jumped.menu.items) if item.label_key == label_key)
+        jumped = _enter(replace(jumped, selected=(*jumped.selected[:-1], index)))
+    return jumped
+
+
 def loads_menu(navigation: Navigation, key: Key) -> bool:
     """Se a tecla faz criar uma lista (abrir uma tabela, ou voltar a criá-la depois de uma ação),
     que pode demorar: a aplicação mostra o carregamento antes de chamar `press`."""
     if navigation.estimating or navigation.confirming or key is Key.QUIT:
         return False
     if navigation.outcome is not None:
+        shortcut = _shortcut(navigation, key)
+        if shortcut is not None:
+            return _jump_to_loader(shortcut)
         return key is Key.ENTER and _reloads_menu(navigation)
     if navigation.notice is not None:
         return key is Key.BACK and _reloads_menu(navigation)
@@ -321,6 +360,9 @@ def press(navigation: Navigation, key: Key) -> Navigation:
     if navigation.estimating:
         return navigation
     if navigation.outcome is not None:
+        shortcut = _shortcut(navigation, key)
+        if shortcut is not None:
+            return _jump(navigation, shortcut)
         if key is not Key.ENTER:
             return navigation
         # Só se volta a estimar o que acabou de ser limpo: o resto da tabela mantém-se

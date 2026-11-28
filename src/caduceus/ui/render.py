@@ -71,6 +71,7 @@ NOT_COUNTED = "—"
 RUN_ALL_MARK = "►"
 RUN_FAST_MARK = "»"
 BULLET = "•"
+CHILD_MARK = "  └"  # recua a linha que detalha a de cima
 
 _BODY_PADDING = (1, 0, 0, 2)
 _HINTS_PADDING = (0, 0, 0, 2)
@@ -547,7 +548,11 @@ def _render_findings(texts: Texts, analysis: Analysis) -> RenderableType:
     table.add_column(texts["analysis.column.result"], no_wrap=True, overflow="ellipsis")
     table.add_column(texts["analysis.column.state"], no_wrap=True)
     for finding in analysis.findings:
+        if finding.starts_group:
+            table.add_section()  # uma linha livre entre os grupos
         label = Text(_analysis_text(texts, finding.label_key, finding.values))
+        if finding.child:
+            label = Text(f"{CHILD_MARK} ", style=DETAIL_STYLE) + label
         if finding.needs_admin:
             label.append(f" {texts['admin.tag']}", style=WARNING)
         table.add_row(
@@ -700,7 +705,8 @@ def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
             if outcome.analysis is not None
             else _render_outcome(texts, title, outcome)
         )
-        return _frame(texts, navigation, body, OUTCOME_HINTS)
+        shortcuts = tuple((s.key_label, s.label_key) for s in navigation.item.shortcuts)
+        return _frame(texts, navigation, body, (*OUTCOME_HINTS, *shortcuts))
     return _frame(texts, navigation, _render_menu(texts, navigation), _menu_hints(navigation))
 
 

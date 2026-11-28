@@ -46,3 +46,18 @@ def test_only_the_digits_from_1_to_9_are_column_keys(monkeypatch: pytest.MonkeyP
 def test_unknown_keys_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     assert press(monkeypatch, "x") is Key.OTHER
     assert press(monkeypatch, "\xe0", "K") is Key.OTHER
+
+
+@pytest.mark.parametrize("letter", ["c", "i", "s", "u"])
+def test_the_shortcut_letters_work_in_lower_and_upper_case(
+    monkeypatch: pytest.MonkeyPatch, letter: str
+) -> None:
+    expected = Key[f"LETTER_{letter.upper()}"]
+
+    assert press(monkeypatch, letter) is expected
+    assert press(monkeypatch, letter.upper()) is expected
+    assert expected.column is None
+
+
+def test_other_letters_are_not_shortcuts(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert press(monkeypatch, "z") is Key.OTHER

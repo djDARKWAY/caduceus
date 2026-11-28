@@ -1,16 +1,16 @@
-"""
-Sistema e hardware
+r"""
+Windows e PC
 
-Mostra do que o PC é feito e em que Windows corre: o Windows (edição, versão e compilação, data de
-instalação e até quando a Microsoft o atualiza), o processador, a placa gráfica (com a versão e a
-data do controlador) e a BIOS. Só informa, exceto o suporte do Windows. As datas do fim do
-suporte vêm do `config` (`WINDOWS_SUPPORT_END_DATES`), só para o Windows Home e Pro: com outra
-edição ou uma versão que a tabela não tem, o suporte fica «não verificado».
+Mostra em que Windows o PC corre e o que o liga: o Windows (edição, versão e compilação, data de
+instalação e até quando a Microsoft o atualiza), a placa-mãe, a BIOS e as placas de rede físicas.
+Só informa, exceto o suporte do Windows. As datas do fim do suporte vêm do `config`
+(`WINDOWS_SUPPORT_END_DATES`), só para o Windows Home e Pro: com outra edição ou uma versão que a
+tabela não tem, o suporte fica «não verificado».
 """
 
 from datetime import date, timedelta
 
-from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.analysis.findings import Analysis, Finding, Status, grouped
 from caduceus.config import WINDOWS_SUPPORT_END_DATES, WINDOWS_SUPPORT_WARNING_DAYS
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.powershell import json_records, run_powershell
@@ -27,22 +27,21 @@ $records = @([pscustomobject]@{
   Version = "$($version.DisplayVersion)"; Edition = "$($version.EditionID)"
   Installed = $os.InstallDate.ToString('yyyy-MM-dd')
 })
-$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
 $records += [pscustomobject]@{
-  Kind = 'cpu'; Name = "$($cpu.Name)".Trim(); Cores = [int]$cpu.NumberOfCores
-  Threads = [int]$cpu.NumberOfLogicalProcessors
+  Kind = 'board'; Name = "$($board.Manufacturer)"; Model = "$($board.Product)"
 }
-$records += @(Get-CimInstance Win32_VideoController | ForEach-Object {
-  [pscustomobject]@{
-    Kind = 'gpu'; Name = "$($_.Name)"; Driver = "$($_.DriverVersion)"
-    Date = if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') } else { '' }
-  }
-})
 $bios = Get-CimInstance Win32_BIOS
 $records += [pscustomobject]@{
   Kind = 'bios'; Name = "$($bios.Manufacturer)"; Version = "$($bios.SMBIOSBIOSVersion)"
   Date = if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') } else { '' }
 }
+$records += @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object {
+  [pscustomobject]@{
+    Kind = 'network'; Name = "$($_.InterfaceDescription)"; State = "$($_.Status)"
+    Speed = "$($_.LinkSpeed)"
+  }
+})
 ConvertTo-Json -InputObject $records -Compress
 """
 
@@ -81,46 +80,45 @@ def support_finding(record: dict[str, object], today: date) -> Finding:
     return Finding(label_key, "analysis.system.support.until", Status.OK, values)
 
 
+def _windows_findings(record: dict[str, object], today: date) -> list[Finding]:
+    values = {
+        "name": _text(record, "Name"),
+        "version": _text(record, "Version"),
+        "build": str(record.get("Build", "-")),
+        "date": _text(record, "Installed"),
+    }
+    return [
+        Finding("analysis.system.windows", "analysis.system.windows.result", values=values),
+        support_finding(record, today),
+        Finding("analysis.system.installed", "analysis.system.date", values=values),
+    ]
+
+
+def _network_finding(record: dict[str, object]) -> Finding:
+    connected = record.get("State") == "Up"
+    values = {
+        "name": _text(record, "Name"),
+        "state": _text(record, "State"),
+        "speed": _text(record, "Speed") if connected else "-",
+    }
+    return Finding("analysis.system.network", "analysis.system.network.result", values=values)
+
+
 def system_analysis(records: list[dict[str, object]] | None, today: date) -> Analysis:
-    """O relatório do sistema; `records` é None quando o Windows não deu os dados."""
+    """O relatório do Windows e do PC; `records` é None quando o Windows não deu os dados."""
     if not records:
         return Analysis((Finding("analysis.system.windows", _UNREADABLE, Status.UNCHECKED),))
-    findings: list[Finding] = []
-    suggestions: list[str] = []
+    windows: list[Finding] = []
+    machine: list[Finding] = []
+    network: list[Finding] = []
     for record in records:
         kind = record.get("Kind")
         if kind == "os":
-            support = support_finding(record, today)
-            values = {
-                "name": _text(record, "Name"),
-                "version": _text(record, "Version"),
-                "build": str(record.get("Build", "-")),
-                "date": _text(record, "Installed"),
-            }
-            findings += [
-                Finding("analysis.system.windows", "analysis.system.windows.result", values=values),
-                support,
-                Finding("analysis.system.installed", "analysis.system.date", values=values),
-            ]
-            if support.needs_action:
-                suggestions.append("analysis.system.suggestion.support")
-        elif kind == "cpu":
-            values = {
-                "name": _text(record, "Name"),
-                "cores": str(record.get("Cores", "-")),
-                "threads": str(record.get("Threads", "-")),
-            }
-            findings.append(
-                Finding("analysis.system.cpu", "analysis.system.cpu.result", values=values)
-            )
-        elif kind == "gpu":
-            values = {
-                "name": _text(record, "Name"),
-                "driver": _text(record, "Driver"),
-                "date": _text(record, "Date"),
-            }
-            findings.append(
-                Finding("analysis.system.gpu", "analysis.system.gpu.result", values=values)
+            windows = _windows_findings(record, today)
+        elif kind == "board":
+            values = {"name": _text(record, "Name"), "model": _text(record, "Model")}
+            machine.append(
+                Finding("analysis.system.board", "analysis.system.board.result", values=values)
             )
         elif kind == "bios":
             values = {
@@ -128,10 +126,18 @@ def system_analysis(records: list[dict[str, object]] | None, today: date) -> Ana
                 "version": _text(record, "Version"),
                 "date": _text(record, "Date"),
             }
-            findings.append(
+            machine.append(
                 Finding("analysis.system.bios", "analysis.system.bios.result", values=values)
             )
-    return Analysis(tuple(findings), tuple(suggestions))
+        elif kind == "network":
+            network.append(_network_finding(record))
+    support_ends = any(
+        finding.needs_action
+        for finding in windows
+        if finding.label_key == "analysis.system.support"
+    )
+    suggestions = ("analysis.system.suggestion.support",) if support_ends else ()
+    return Analysis(grouped(windows, machine, network), suggestions)
 
 
 def analyze_system(report: Report) -> Outcome:

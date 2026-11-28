@@ -16,6 +16,7 @@ from caduceus.analysis.findings import (
     Analysis,
     Finding,
     Status,
+    grouped,
     needs_administrator,
     needs_attention,
 )
@@ -231,6 +232,8 @@ def analyze_security(report: Report) -> Outcome:
     protection = [
         *antivirus_findings(run_powershell(_ANTIVIRUS_SCRIPT)),
         *firewall_findings(run_powershell(_FIREWALL_SCRIPT)),
+    ]
+    platform = [
         uac_finding(_registry_number(_UAC_KEY, "EnableLUA")),
         secure_boot_finding(_registry_number(_SECURE_BOOT_KEY, "UEFISecureBootEnabled")),
         tpm_finding(run_powershell(_TPM_SCRIPT) if administrator else None, administrator),
@@ -241,6 +244,6 @@ def analyze_security(report: Report) -> Outcome:
         restart_finding(_restart_pending()),
         uptime_finding(int(_tick_count()) // _MILLISECONDS_PER_DAY),
     ]
-    findings = (*protection, updates, *restart)
-    suggestions = security_suggestions(protection, updates, restart)
+    findings = grouped(protection, platform, [updates, *restart])
+    suggestions = security_suggestions([*protection, *platform], updates, restart)
     return Outcome(0, 0, analysis=Analysis(findings, suggestions))

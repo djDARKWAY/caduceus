@@ -2,7 +2,8 @@
 Teclado
 
 Lê uma tecla do terminal e traduz-a para as teclas de controlo do Caduceus, e descarta as que
-ficaram à espera. Os algarismos de 1 a 9 são as teclas das colunas das tabelas.
+ficaram à espera. Os algarismos de 1 a 9 são as teclas das colunas das tabelas, e as letras C, I,
+S e U as dos atalhos dos relatórios da análise.
 """
 
 import msvcrt
@@ -24,6 +25,10 @@ class Key(Enum):
     COLUMN_7 = "column_7"
     COLUMN_8 = "column_8"
     COLUMN_9 = "column_9"
+    LETTER_C = "letter_c"
+    LETTER_I = "letter_i"
+    LETTER_S = "letter_s"
+    LETTER_U = "letter_u"
     OTHER = "other"
 
     @property
@@ -34,9 +39,12 @@ class Key(Enum):
 
 _COLUMN_KEYS = {Key[f"COLUMN_{number}"]: number - 1 for number in range(1, 10)}
 _EXTENDED_KEYS = {"H": Key.UP, "P": Key.DOWN}
-_CHAR_KEYS = {"\r": Key.ENTER, "\x08": Key.BACK, "\x03": Key.QUIT} | {
-    str(number): Key[f"COLUMN_{number}"] for number in range(1, 10)
-}
+_CHAR_KEYS = (
+    {"\r": Key.ENTER, "\x08": Key.BACK, "\x03": Key.QUIT}
+    | {str(number): Key[f"COLUMN_{number}"] for number in range(1, 10)}
+    | {letter: Key[f"LETTER_{letter.upper()}"] for letter in "csiu"}
+    | {letter.upper(): Key[f"LETTER_{letter.upper()}"] for letter in "csiu"}
+)
 
 
 def discard_pending_keys() -> None:

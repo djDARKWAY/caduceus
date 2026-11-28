@@ -11,7 +11,13 @@ import ctypes
 import os
 from ctypes import wintypes
 
-from caduceus.analysis.findings import Analysis, Finding, Status, needs_administrator
+from caduceus.analysis.findings import (
+    Analysis,
+    Finding,
+    Status,
+    grouped,
+    needs_administrator,
+)
 from caduceus.config import MEMORY_USE_ATTENTION_PERCENT, MEMORY_USE_PROBLEM_PERCENT
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.admin import is_admin
@@ -160,19 +166,15 @@ def memory_analysis(
         hardware_findings = [Finding("analysis.memory.modules", _UNREADABLE, Status.UNCHECKED)]
     else:
         hardware_findings = [*([modules] if modules else []), pagefile_finding(hardware)]
-    findings = (
-        use,
-        _standby_finding(standby, administrator),
-        *hardware_findings,
-        *(
-            Finding(
-                "analysis.memory.program",
-                "analysis.size",
-                values={"name": os.path.basename(path), "size": size},
-            )
-            for path, size in largest
-        ),
-    )
+    programs = [
+        Finding(
+            "analysis.memory.program",
+            "analysis.size",
+            values={"name": os.path.basename(path), "size": size},
+        )
+        for path, size in largest
+    ]
+    findings = grouped([use, _standby_finding(standby, administrator)], hardware_findings, programs)
     suggestions = (
         *(("analysis.memory.suggestion",) if use.needs_action else ()),
         *(("analysis.memory.suggestion.speed",) if modules and modules.needs_action else ()),

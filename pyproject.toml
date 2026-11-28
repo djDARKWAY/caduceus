@@ -41,7 +41,7 @@ select = ["E", "W", "F", "I", "ARG", "ANN401", "PGH003", "T20", "BLE001", "S110"
 
 [tool.vulture]
 paths = ["src", "tests"]
-# Membros do enum MainMenuOption, usados ao iterar o enum, e as teclas das colunas (Key.COLUMN_N),
-# que se escolhem pelo nome
-ignore_names = ["SCAN", "MAINTENANCE", "SETTINGS", "COLUMN_*"]
+# Membros do enum MainMenuOption, usados ao iterar o enum, e as teclas das colunas e dos atalhos
+# (Key.COLUMN_N e Key.LETTER_X), que se escolhem pelo nome
+ignore_names = ["SCAN", "MAINTENANCE", "SETTINGS", "COLUMN_*", "LETTER_*"]
 ignore_decorators = ["@pytest.fixture"]

@@ -6,7 +6,7 @@ programas já apagados à mão (sem desinstalador nem pasta), e mostra os progra
 mais espaço.
 """
 
-from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.analysis.findings import Analysis, Finding, Status, grouped
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.apps.installed_programs import InstalledProgram, list_installed_programs
 from caduceus.maintenance.apps.winget_upgrades import UpgradableApp, list_upgradable
@@ -32,7 +32,7 @@ def programs_analysis(
     leftovers = sum(program.has_missing_uninstaller for program in programs)
     sized = [program for program in programs if program.size_bytes]
     largest = sorted(sized, key=lambda program: -(program.size_bytes or 0))[:_TOP_PROGRAMS]
-    findings = (
+    status = [
         _updates_finding(upgrades),
         Finding(
             "analysis.programs.leftovers",
@@ -40,15 +40,16 @@ def programs_analysis(
             Status.ATTENTION if leftovers else Status.OK,
             {"count": str(leftovers)},
         ),
-        *(
-            Finding(
-                "analysis.programs.largest",
-                "analysis.size",
-                values={"name": program.name, "size": program.size_bytes or 0},
-            )
-            for program in largest
-        ),
-    )
+    ]
+    sizes = [
+        Finding(
+            "analysis.programs.largest",
+            "analysis.size",
+            values={"name": program.name, "size": program.size_bytes or 0},
+        )
+        for program in largest
+    ]
+    findings = grouped(status, sizes)
     suggestions = (
         *(("analysis.programs.suggestion.updates",) if upgrades else ()),
         *(("analysis.programs.suggestion.leftovers",) if leftovers else ()),

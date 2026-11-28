@@ -8,6 +8,7 @@ menus que se criam ao abrir (as tabelas) estão em `tables.py`.
 
 from caduceus.analysis.devices import analyze_devices
 from caduceus.analysis.disk import analyze_disk
+from caduceus.analysis.hardware import analyze_hardware
 from caduceus.analysis.memory import analyze_memory
 from caduceus.analysis.programs import analyze_programs
 from caduceus.analysis.security import analyze_security
@@ -15,7 +16,8 @@ from caduceus.analysis.stability import analyze_stability
 from caduceus.analysis.startup import analyze_startup
 from caduceus.analysis.system import analyze_system
 from caduceus.config import APP_CRASH_WINDOW_DAYS, STABILITY_WINDOW_DAYS
-from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
+from caduceus.controllers.keys import Key
+from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
     drives_menu,
     programs_menu,
@@ -332,11 +334,27 @@ ANALYSIS_CHECKS_MENU = Menu(
             action=analyze_disk(_CLEANUP_ESTIMATES),
             description_key="analysis.disk.description",
             admin=AdminNeed.SOME,
+            shortcuts=(
+                Shortcut(
+                    Key.LETTER_C,
+                    "C",
+                    "hint.go_cleanup",
+                    ("menu.maintenance", "maintenance.cleanup"),
+                ),
+            ),
         ),
         MenuItem(
             "analysis.startup",
             action=analyze_startup,
             description_key="analysis.startup.description",
+            shortcuts=(
+                Shortcut(
+                    Key.LETTER_S,
+                    "S",
+                    "hint.go_startup",
+                    ("menu.maintenance", "maintenance.performance", "performance.startup"),
+                ),
+            ),
         ),
         MenuItem(
             "analysis.memory",
@@ -348,6 +366,20 @@ ANALYSIS_CHECKS_MENU = Menu(
             "analysis.programs",
             action=analyze_programs,
             description_key="analysis.programs.description",
+            shortcuts=(
+                Shortcut(
+                    Key.LETTER_U,
+                    "U",
+                    "hint.go_updates",
+                    ("menu.maintenance", "maintenance.programs", "programs.updates"),
+                ),
+                Shortcut(
+                    Key.LETTER_I,
+                    "I",
+                    "hint.go_installed",
+                    ("menu.maintenance", "maintenance.programs", "programs.installed"),
+                ),
+            ),
         ),
         MenuItem(
             "analysis.security",
@@ -373,6 +405,11 @@ ANALYSIS_CHECKS_MENU = Menu(
             "analysis.system",
             action=analyze_system,
             description_key="analysis.system.description",
+        ),
+        MenuItem(
+            "analysis.hardware",
+            action=analyze_hardware,
+            description_key="analysis.hardware.description",
         ),
     ),
 )

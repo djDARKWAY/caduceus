@@ -8,7 +8,7 @@ agendadas de arranque, e lê o plano de energia ativo.
 
 from collections.abc import Sequence
 
-from caduceus.analysis.findings import Analysis, Finding, Status
+from caduceus.analysis.findings import Analysis, Finding, Status, as_children, grouped
 from caduceus.config import STARTUP_HIGH_IMPACT_MB, STARTUP_MANY_PROGRAMS
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.performance.power_plan import active_plan
@@ -30,7 +30,7 @@ def startup_analysis(enabled: Sequence[StartupEntry], tasks: int, plan_key: str)
         key=lambda entry: -(entry.memory_bytes or 0),
     )
     many = len(enabled) >= STARTUP_MANY_PROGRAMS
-    findings = (
+    programs = [
         Finding(
             "analysis.startup.programs",
             "analysis.count",
@@ -45,17 +45,22 @@ def startup_analysis(enabled: Sequence[StartupEntry], tasks: int, plan_key: str)
             {"count": str(len(high)), "limit": str(STARTUP_HIGH_IMPACT_MB)},
             reason_key="analysis.reason.startup_high",
         ),
-        *(
-            Finding(
-                "analysis.startup.high_item",
-                "analysis.size",
-                values={"name": entry.label, "size": entry.memory_bytes or 0},
-            )
-            for entry in high[:_TOP_HIGH_IMPACT]
+        *as_children(
+            [
+                Finding(
+                    "analysis.startup.high_item",
+                    "analysis.size",
+                    values={"name": entry.label, "size": entry.memory_bytes or 0},
+                )
+                for entry in high[:_TOP_HIGH_IMPACT]
+            ]
         ),
+    ]
+    others = [
         Finding("analysis.startup.tasks", "analysis.count", values={"count": str(tasks)}),
         Finding("analysis.startup.power_plan", plan_key),
-    )
+    ]
+    findings = grouped(programs, others)
     suggestions = ("analysis.startup.suggestion",) if many or high else ()
     return Analysis(findings, suggestions)
 
