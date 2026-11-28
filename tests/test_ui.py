@@ -288,6 +288,8 @@ def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_a
         "analysis.memory",
         "analysis.programs",
         "analysis.security",
+        "analysis.stability",
         "analysis.devices",
+        "analysis.system",
     ]
     assert all(item.action is not None for item in ANALYSIS_CHECKS_MENU.items)

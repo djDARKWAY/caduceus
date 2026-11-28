@@ -19,7 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from caduceus import __version__
-from caduceus.analysis.findings import Analysis, Status
+from caduceus.analysis.findings import NEEDS_ADMIN_RESULT, Analysis, Status
 from caduceus.config import (
     CLEANUP_MIN_AGE_HOURS,
     CONFIRM_WIDTH,
@@ -28,6 +28,7 @@ from caduceus.config import (
     DETAIL_WIDTH,
     LOG_MIN_AGE_HOURS,
     MAX_LISTED_PLACES,
+    MAX_LISTED_REASONS,
     MENU_WIDTH,
     PROGRESS_WIDTH,
     SELECTED_STYLE,
@@ -93,7 +94,7 @@ _SORT_MARKS = {False: "▲", True: "▼"}  # ordem crescente e decrescente
 _SORT_MARK_WIDTH = 2  # o espaço e a seta que se juntam ao título da coluna ordenada
 # O aviso de administrador fica ao nível dos títulos das colunas (a segunda linha do menu)
 _TABLE_WARNING_LINE = 2
-_CHECK_WIDTH = 40  # largura máxima da coluna do que se verificou, no relatório da análise
+_CHECK_WIDTH = 44  # largura máxima da coluna do que se verificou, no relatório da análise
 _STATUS_STYLES = {
     Status.OK: ACCENT,
     Status.UNCHECKED: "dim",
@@ -543,29 +544,55 @@ def _render_findings(texts: Texts, analysis: Analysis) -> RenderableType:
     table.add_column(
         texts["analysis.column.check"], no_wrap=True, overflow="ellipsis", max_width=_CHECK_WIDTH
     )
-    table.add_column(texts["analysis.column.result"], no_wrap=True)
+    table.add_column(texts["analysis.column.result"], no_wrap=True, overflow="ellipsis")
     table.add_column(texts["analysis.column.state"], no_wrap=True)
     for finding in analysis.findings:
+        label = Text(_analysis_text(texts, finding.label_key, finding.values))
+        if finding.needs_admin:
+            label.append(f" {texts['admin.tag']}", style=WARNING)
         table.add_row(
-            _analysis_text(texts, finding.label_key, finding.values),
+            label,
             _analysis_text(texts, finding.result_key, finding.values),
             _status_text(texts, finding.status),
         )
     return table
 
 
-def _render_suggestions(texts: Texts, analysis: Analysis) -> RenderableType | None:
-    """O que o utilizador pode fazer, um marcador por sugestão, ou None se não há nada."""
-    if not analysis.suggestion_keys:
-        return None
-    lines: list[RenderableType] = [Text(texts["analysis.suggestions"], style=WARNING)]
-    for key in analysis.suggestion_keys:
-        item = Table.grid(padding=(0, 1, 0, 0))
-        item.add_column(no_wrap=True)
-        item.add_column(overflow="fold")
-        item.add_row(Text(BULLET, style=WARNING), Text(texts[key], style=WARNING))
-        lines.append(item)
-    return Group(*lines)
+def _bullet_line(text: str) -> RenderableType:
+    item = Table.grid(padding=(0, 1, 0, 0))
+    item.add_column(no_wrap=True)
+    item.add_column(overflow="fold")
+    item.add_row(Text(BULLET, style=WARNING), Text(text, style=WARNING))
+    return item
+
+
+def _render_notes(texts: Texts, analysis: Analysis) -> RenderableType | None:
+    """As notas à direita da tabela: porque pede atenção cada verificação (o limiar, por exemplo)
+    e o que o utilizador pode fazer. None se não há nada a dizer."""
+    reasons = [
+        _bullet_line(
+            f"{_analysis_text(texts, finding.label_key, finding.values)} · "
+            f"{_analysis_text(texts, finding.reason_key, finding.values)}"
+        )
+        for finding in analysis.findings
+        if finding.needs_action and finding.reason_key is not None
+    ]
+    if len(reasons) > MAX_LISTED_REASONS:
+        more = texts["result.more"].format(count=len(reasons) - MAX_LISTED_REASONS)
+        reasons = [*reasons[:MAX_LISTED_REASONS], Text(more, style=WARNING)]
+    suggestion_keys = list(analysis.suggestion_keys)
+    if any(finding.result_key == NEEDS_ADMIN_RESULT for finding in analysis.findings):
+        suggestion_keys.append("analysis.suggestion.admin")
+    lines: list[RenderableType] = []
+    for title_key, items in (
+        ("analysis.reasons", reasons),
+        ("analysis.suggestions", [_bullet_line(texts[key]) for key in suggestion_keys]),
+    ):
+        if items:
+            if lines:
+                lines.append(Text(""))
+            lines += [Text(texts[title_key], style=WARNING), *items]
+    return Group(*lines) if lines else None
 
 
 def _render_analysis(texts: Texts, title: str, analysis: Analysis) -> RenderableType:
@@ -574,7 +601,7 @@ def _render_analysis(texts: Texts, title: str, analysis: Analysis) -> Renderable
     heading = Text(title, style=f"bold {ACCENT}")
     heading.append("  ")
     heading.append_text(_status_text(texts, analysis.status))
-    body = _beside(_render_findings(texts, analysis), _render_suggestions(texts, analysis))
+    body = _beside(_render_findings(texts, analysis), _render_notes(texts, analysis))
     return Padding(Group(heading, body), _BODY_PADDING)
 
 

@@ -1,5 +1,6 @@
 import json
 import winreg
+from datetime import date
 
 import pytest
 
@@ -9,20 +10,29 @@ from caduceus.analysis.disk import (
     drive_findings,
     free_space_status,
     gain_findings,
+    has_ssd,
     health_findings,
+    model_findings,
+    reliability_findings,
+    trim_finding,
 )
 from caduceus.analysis.findings import Analysis, Finding, Status
-from caduceus.analysis.memory import memory_analysis
+from caduceus.analysis.memory import memory_analysis, modules_finding, pagefile_finding
 from caduceus.analysis.programs import programs_analysis
 from caduceus.analysis.security import (
     antivirus_findings,
     firewall_findings,
     restart_finding,
+    secure_boot_finding,
     security_suggestions,
+    tpm_finding,
+    uac_finding,
     updates_finding,
     uptime_finding,
 )
+from caduceus.analysis.stability import failures_status, stability_analysis
 from caduceus.analysis.startup import startup_analysis
+from caduceus.analysis.system import support_finding, system_analysis
 from caduceus.maintenance.apps.installed_programs import InstalledProgram
 from caduceus.maintenance.apps.winget_upgrades import UpgradableApp
 from caduceus.maintenance.performance.optimize_drives import Drive
@@ -87,14 +97,14 @@ def test_each_drive_shows_its_free_space_and_a_drive_list_that_cannot_be_read_is
 
 
 def test_disk_health_follows_what_windows_reports_and_unknown_is_not_ok() -> None:
-    output = records(
+    disks: list[dict[str, object]] = [
         {"Name": "SSD", "Health": "Healthy"},
         {"Name": "HDD", "Health": "Warning"},
         {"Name": "Old", "Health": "Unhealthy"},
         {"Name": "USB", "Health": "Unknown"},
-    )
+    ]
 
-    assert statuses(health_findings(output)) == [
+    assert statuses(health_findings(disks)) == [
         Status.OK,
         Status.ATTENTION,
         Status.PROBLEM,
@@ -102,9 +112,11 @@ def test_disk_health_follows_what_windows_reports_and_unknown_is_not_ok() -> Non
     ]
 
 
-@pytest.mark.parametrize("output", [None, "", "not json", "[]", "{}"])
-def test_disk_health_that_cannot_be_read_is_one_unchecked_line(output: str | None) -> None:
-    assert statuses(health_findings(output)) == [Status.UNCHECKED]
+@pytest.mark.parametrize("disks", [None, []])
+def test_disk_health_that_cannot_be_read_is_one_unchecked_line(
+    disks: list[dict[str, object]] | None,
+) -> None:
+    assert statuses(health_findings(disks)) == [Status.UNCHECKED]
 
 
 def test_the_cleanup_gain_adds_every_estimate_and_lists_only_the_three_largest() -> None:
@@ -128,10 +140,10 @@ def test_disk_suggestions_point_to_the_cleanup_when_it_frees_a_lot_and_warn_of_a
     big_gain = [Finding("gain", "r", Status.ATTENTION)]
     small_gain = [Finding("gain", "r", Status.OK)]
 
-    assert disk_suggestions(low, healthy, big_gain) == ("analysis.disk.suggestion.cleanup",)
-    assert disk_suggestions(low, healthy, small_gain) == ("analysis.disk.suggestion.space",)
-    assert disk_suggestions([], failing, small_gain) == ("analysis.disk.suggestion.backup",)
-    assert disk_suggestions([], healthy, small_gain) == ()
+    assert disk_suggestions(low, healthy, big_gain, []) == ("analysis.disk.suggestion.cleanup",)
+    assert disk_suggestions(low, healthy, small_gain, []) == ("analysis.disk.suggestion.space",)
+    assert disk_suggestions([], failing, small_gain, []) == ("analysis.disk.suggestion.backup",)
+    assert disk_suggestions([], healthy, small_gain, []) == ()
 
 
 def startup_entry(name: str, memory_mb: int | None) -> StartupEntry:
@@ -176,9 +188,8 @@ def test_standby_memory_says_why_it_was_not_read_and_the_top_programs_show_their
 
     standby = basic.findings[1]
     assert (standby.result_key, standby.status) == ("analysis.needs_admin", Status.UNCHECKED)
-    assert [f.values["name"] for f in basic.findings[2:]] == [
-        f"app{n}.exe" for n in (7, 6, 5, 4, 3)
-    ]
+    programs = [f for f in basic.findings if f.label_key == "analysis.memory.program"]
+    assert [f.values["name"] for f in programs] == [f"app{n}.exe" for n in (7, 6, 5, 4, 3)]
     unread = memory_analysis(None, None, {}, administrator=True).findings
     assert statuses(unread[:2]) == [Status.UNCHECKED, Status.UNCHECKED]
     assert unread[1].result_key == "analysis.unreadable"
@@ -315,3 +326,259 @@ def test_only_a_json_list_written_by_powershell_gives_records(
     output: str | None, expected: list[dict[str, object]] | None
 ) -> None:
     assert json_records(output) == expected
+
+
+DISKS = [
+    {"Name": "Fast", "Health": "Healthy", "Media": "SSD", "Bus": "NVMe", "Size": 1000 * GB},
+    {"Name": "Slow", "Health": "Healthy", "Media": "Unspecified", "Bus": "USB", "Size": 500 * GB},
+]
+
+
+def test_each_disk_shows_its_model_type_bus_and_size_and_only_ssds_get_a_trim_check() -> None:
+    models = model_findings(DISKS)
+
+    assert [finding.values["name"] for finding in models] == ["Fast", "Slow"]
+    assert [finding.values["media"] for finding in models] == ["SSD", "-"]
+    assert models[0].values["size"] == 1000 * GB
+    assert has_ssd(DISKS) and not has_ssd(DISKS[1:]) and not has_ssd(None)
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("NTFS DisableDeleteNotify = 0  (Allows TRIM)\r\nReFS DisableDeleteNotify = 0", Status.OK),
+        ("NTFS DisableDeleteNotify = 1  (Disallows TRIM)", Status.ATTENTION),
+        ("outra coisa", Status.UNCHECKED),
+        (None, Status.UNCHECKED),
+    ],
+)
+def test_trim_is_ok_when_on_for_ntfs_and_a_reading_that_fails_is_never_ok(
+    output: str | None, expected: Status
+) -> None:
+    assert trim_finding(output).status is expected
+
+
+def test_without_administrator_the_disk_counters_are_not_read_and_say_so() -> None:
+    (finding,) = reliability_findings(None, administrator=False)
+
+    assert finding.status is Status.UNCHECKED
+    assert finding.needs_admin and finding.result_key == "analysis.needs_admin"
+
+
+def test_hot_or_worn_disks_and_disks_with_errors_are_flagged_and_what_a_disk_omits_is_skipped() -> (
+    None
+):
+    counters: list[dict[str, object]] = [
+        {"Name": "Hot", "Temperature": 72, "Wear": 10, "ReadErrors": 0},
+        {"Name": "Worn", "Temperature": 40, "Wear": 85, "ReadErrors": 2, "WriteErrors": 1},
+        {"Name": "Plain", "Temperature": None, "Wear": None},
+    ]
+
+    findings = reliability_findings(counters, administrator=True)
+    by_label = {(f.label_key, f.values["name"]): f for f in findings}
+
+    assert by_label[("analysis.disk.temperature", "Hot")].status is Status.PROBLEM
+    assert by_label[("analysis.disk.temperature", "Worn")].status is Status.OK
+    assert by_label[("analysis.disk.wear", "Hot")].status is Status.OK
+    assert by_label[("analysis.disk.wear", "Worn")].status is Status.ATTENTION
+    assert by_label[("analysis.disk.errors", "Worn")].values["count"] == "3"
+    assert not any(name == "Plain" for _label, name in by_label)
+    assert all(finding.needs_admin for finding in findings)
+
+
+def test_counters_the_disks_do_not_report_are_unchecked_and_not_ok() -> None:
+    assert statuses(reliability_findings([{"Name": "Plain"}], administrator=True)) == [
+        Status.UNCHECKED
+    ]
+    assert statuses(reliability_findings(None, administrator=True)) == [Status.UNCHECKED]
+
+
+def test_disk_suggestions_warn_about_wear_heat_and_trim_with_the_right_advice() -> None:
+    worn = [Finding("analysis.disk.wear", "r", Status.ATTENTION, needs_admin=True)]
+    hot = [Finding("analysis.disk.temperature", "r", Status.PROBLEM, needs_admin=True)]
+    trim = [Finding("analysis.disk.trim", "r", Status.ATTENTION)]
+    ok = [Finding("analysis.disk.temperature", "r", Status.OK)]
+
+    assert disk_suggestions([], [], [], worn) == ("analysis.disk.suggestion.backup",)
+    assert disk_suggestions([], [], [], hot) == ("analysis.disk.suggestion.temperature",)
+    assert disk_suggestions([], [], [], trim) == ("analysis.disk.suggestion.trim",)
+    assert disk_suggestions([], [], [], ok) == ()
+
+
+def module(size_gb: int, rated: int, configured: int, kind: int = 26) -> dict[str, object]:
+    return {
+        "Kind": "module",
+        "Size": size_gb * GB,
+        "Rated": rated,
+        "Configured": configured,
+        "Type": kind,
+    }
+
+
+def test_memory_modules_are_flagged_only_when_they_run_below_the_speed_they_are_rated_for() -> None:
+    at_speed = modules_finding([module(16, 3200, 3200), module(16, 3200, 3200)])
+    below = modules_finding([module(16, 3600, 2133), module(16, 3600, 2133, kind=34)])
+
+    assert at_speed is not None and at_speed.status is None
+    assert at_speed.values["count"] == "2" and at_speed.values["generation"] == "DDR4"
+    assert below is not None and below.status is Status.ATTENTION
+    assert below.result_key == "analysis.memory.modules.slower"
+    assert modules_finding([]) is None
+
+
+def test_the_page_file_shows_what_is_used_and_no_page_file_is_not_an_error() -> None:
+    page = pagefile_finding([{"Kind": "pagefile", "Size": 7 * GB, "Used": 2 * GB}])
+
+    assert (page.values["used"], page.values["size"]) == (2 * GB, 7 * GB)
+    assert pagefile_finding([]).result_key == "analysis.none"
+
+
+def test_the_memory_report_includes_the_modules_and_says_so_when_they_cannot_be_read() -> None:
+    hardware = [module(8, 3200, 2400)]
+
+    with_modules = memory_analysis((16 * GB, 8 * GB), None, {}, True, hardware)
+    unread = memory_analysis((16 * GB, 8 * GB), None, {}, True, None)
+
+    labels = [finding.label_key for finding in with_modules.findings]
+    assert "analysis.memory.modules" in labels and "analysis.memory.pagefile" in labels
+    assert "analysis.memory.suggestion.speed" in with_modules.suggestion_keys
+    assert statuses(unread.findings)[2] is Status.UNCHECKED
+
+
+def test_user_account_control_off_is_a_problem_and_an_unreadable_value_is_not_ok() -> None:
+    assert uac_finding(1).status is Status.OK
+    assert uac_finding(0).status is Status.PROBLEM
+    assert uac_finding(None).status is Status.UNCHECKED
+
+
+def test_secure_boot_off_asks_for_attention_and_a_missing_value_means_not_available() -> None:
+    assert secure_boot_finding(1).status is Status.OK
+    off = secure_boot_finding(0)
+    assert off.status is Status.ATTENTION and off.reason_key == "analysis.reason.secure_boot"
+    assert secure_boot_finding(None).result_key == "analysis.security.secure_boot.unsupported"
+
+
+def test_the_tpm_needs_administrator_and_is_checked_by_whether_it_is_present_and_ready() -> None:
+    assert tpm_finding(None, administrator=False).result_key == "analysis.needs_admin"
+    ready = tpm_finding(records({"Present": True, "Ready": True}), administrator=True)
+    not_ready = tpm_finding(records({"Present": True, "Ready": False}), administrator=True)
+    missing = tpm_finding(records({"Present": False, "Ready": False}), administrator=True)
+
+    assert (ready.status, not_ready.status, missing.status) == (
+        Status.OK,
+        Status.ATTENTION,
+        Status.ATTENTION,
+    )
+    assert tpm_finding(None, administrator=True).status is Status.UNCHECKED
+
+
+def test_security_suggests_turning_on_secure_boot_and_the_tpm_in_the_bios() -> None:
+    protection = [secure_boot_finding(0), tpm_finding(records({"Present": False}), True)]
+
+    assert security_suggestions(protection, updates_finding("0"), []) == (
+        "analysis.security.suggestion.secure_boot",
+        "analysis.security.suggestion.tpm",
+    )
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [(0, Status.OK), (1, Status.ATTENTION), (2, Status.ATTENTION), (3, Status.PROBLEM)],
+)
+def test_unexpected_shutdowns_ask_for_attention_from_one_and_are_a_problem_from_three(
+    count: int, expected: Status
+) -> None:
+    assert failures_status(count) is expected
+
+
+def stability_records(
+    shutdowns: int | None, bugchecks: int | None, crashes: int | None
+) -> list[dict[str, object]]:
+    return [
+        {"Kind": "shutdowns", "Count": shutdowns, "Last": "2026-11-24"},
+        {"Kind": "bugchecks", "Count": bugchecks, "Last": ""},
+        {"Kind": "crashes", "Count": crashes, "Last": ""},
+        {"Kind": "crash", "Name": "game.exe", "Count": 4},
+    ]
+
+
+def test_stability_reports_the_shutdowns_blue_screens_and_the_programs_that_crash() -> None:
+    analysis = stability_analysis(stability_records(5, 0, 6))
+
+    shutdowns, bugchecks, crashes, program = analysis.findings
+    assert (shutdowns.status, bugchecks.status, crashes.status) == (
+        Status.PROBLEM,
+        Status.OK,
+        Status.ATTENTION,
+    )
+    assert shutdowns.values["last"] == "2026-11-24"
+    assert program.values == {"name": "game.exe", "count": "4"}
+    assert analysis.suggestion_keys == (
+        "analysis.stability.suggestion.shutdowns",
+        "analysis.stability.suggestion.crashes",
+    )
+
+
+def test_a_stable_pc_has_no_suggestions_and_unread_logs_are_never_reported_as_none() -> None:
+    assert stability_analysis(stability_records(0, 0, 1)).suggestion_keys == ()
+    unread = stability_analysis(stability_records(None, None, None))
+    assert statuses(unread.findings[:3]) == [Status.UNCHECKED] * 3
+    assert stability_analysis(None).status is Status.UNCHECKED
+
+
+def test_a_blue_screen_suggests_keeping_the_crash_dumps_until_the_cause_is_known() -> None:
+    analysis = stability_analysis(stability_records(0, 1, 0))
+
+    assert analysis.suggestion_keys == ("analysis.stability.suggestion.bugchecks",)
+
+
+def os_record(version: str, build: int, edition: str = "Core") -> dict[str, object]:
+    return {"Kind": "os", "Name": "Windows", "Version": version, "Build": build, "Edition": edition}
+
+
+@pytest.mark.parametrize(
+    ("today", "expected"),
+    [
+        (date(2026, 11, 28), Status.OK),
+        (date(2027, 7, 20), Status.ATTENTION),
+        (date(2027, 10, 12), Status.ATTENTION),
+        (date(2027, 10, 13), Status.PROBLEM),
+    ],
+)
+def test_windows_support_warns_three_months_before_the_end_and_is_a_problem_after_it(
+    today: date, expected: Status
+) -> None:
+    assert support_finding(os_record("25H2", 26200), today).status is expected
+
+
+def test_windows_10_uses_its_own_dates_and_other_editions_or_versions_are_not_checked() -> None:
+    today = date(2026, 11, 28)
+
+    assert support_finding(os_record("22H2", 19045, "Professional"), today).status is Status.PROBLEM
+    assert support_finding(os_record("25H2", 26200, "Enterprise"), today).status is Status.UNCHECKED
+    assert support_finding(os_record("99H9", 30000), today).status is Status.UNCHECKED
+
+
+def test_the_system_report_lists_windows_hardware_and_flags_only_the_support() -> None:
+    records: list[dict[str, object]] = [
+        os_record("25H2", 26200),
+        {"Kind": "cpu", "Name": "Some CPU", "Cores": 6, "Threads": 12},
+        {"Kind": "gpu", "Name": "Some GPU", "Driver": "1.2", "Date": "2026-01-01"},
+        {"Kind": "bios", "Name": "Maker", "Version": "1", "Date": "2026-05-08"},
+    ]
+
+    analysis = system_analysis(records, date(2026, 11, 28))
+
+    assert [finding.label_key for finding in analysis.findings] == [
+        "analysis.system.windows",
+        "analysis.system.support",
+        "analysis.system.installed",
+        "analysis.system.cpu",
+        "analysis.system.gpu",
+        "analysis.system.bios",
+    ]
+    assert [f.status for f in analysis.findings if f.status is not None] == [Status.OK]
+    ended = system_analysis([os_record("24H2", 26100)], date(2026, 11, 28))
+    assert ended.status is Status.PROBLEM
+    assert ended.suggestion_keys == ("analysis.system.suggestion.support",)
+    assert system_analysis(None, date(2026, 11, 28)).status is Status.UNCHECKED

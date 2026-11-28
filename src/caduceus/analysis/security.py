@@ -2,22 +2,31 @@ r"""
 Segurança e Windows
 
 Lê o estado de cada antivírus que o Centro de Segurança do Windows conhece (`SecurityCenter2`, que
-inclui os de terceiros), o da firewall em cada perfil, as atualizações do Windows por instalar
-(pela pesquisa do próprio Windows Update, que pode demorar), se há um reinício pendente (as chaves
-do registo que o Windows Update e a manutenção dos componentes deixam) e há quanto tempo o PC não
-reinicia (com o arranque rápido, desligar não conta).
+inclui os de terceiros), o da firewall em cada perfil, o Controlo de Conta de Utilizador (UAC), o
+Secure Boot (pelo registo, que não exige administrador), o TPM (`Get-Tpm`, que exige), as
+atualizações do Windows por instalar (pela pesquisa do próprio Windows Update, que pode demorar),
+se há um reinício pendente (as chaves do registo que o Windows Update e a manutenção dos
+componentes deixam) e há quanto tempo o PC não reinicia (com o arranque rápido, desligar não conta).
 """
 
 import ctypes
 import winreg
 
-from caduceus.analysis.findings import Analysis, Finding, Status, needs_attention
+from caduceus.analysis.findings import (
+    Analysis,
+    Finding,
+    Status,
+    needs_administrator,
+    needs_attention,
+)
 from caduceus.config import UPTIME_ATTENTION_DAYS
 from caduceus.maintenance.actions import Outcome, Report, Step
+from caduceus.maintenance.admin import is_admin
 from caduceus.maintenance.powershell import json_records, run_powershell
 
 _UNREADABLE = "analysis.unreadable"
 _MILLISECONDS_PER_DAY = 24 * 3600 * 1000
+_TPM_LABEL = "analysis.security.tpm"
 _ANTIVIRUS_SCRIPT = """
 $products = Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct |
   ForEach-Object { [pscustomobject]@{ Name = "$($_.displayName)"; State = [int]$_.productState } }
@@ -28,6 +37,11 @@ $profiles = Get-NetFirewallProfile |
   ForEach-Object { [pscustomobject]@{ Name = "$($_.Name)"; Enabled = "$($_.Enabled)" } }
 ConvertTo-Json -InputObject @($profiles) -Compress
 """
+_TPM_SCRIPT = """
+$tpm = Get-Tpm -ErrorAction Stop
+$state = [pscustomobject]@{ Present = [bool]$tpm.TpmPresent; Ready = [bool]$tpm.TpmReady }
+ConvertTo-Json -InputObject @($state) -Compress
+"""
 _UPDATES_SCRIPT = """
 $searcher = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
 $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'").Updates.Count
@@ -36,6 +50,8 @@ _RESTART_KEYS = (
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",
 )
+_SECURE_BOOT_KEY = r"SYSTEM\CurrentControlSet\Control\SecureBoot\State"
+_UAC_KEY = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
 # No `productState`, o segundo byte diz se o antivírus está ligado (0x10) e o primeiro se as
 # definições estão em dia (0x00)
 _PRODUCT_ON = 0x10
@@ -95,6 +111,61 @@ def firewall_findings(output: str | None) -> list[Finding]:
     return findings
 
 
+def _registry_number(path: str, name: str) -> int | None:
+    """Um número do registo da máquina, ou None se a chave ou o valor não existem."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+            value = winreg.QueryValueEx(key, name)[0]
+    except OSError:
+        return None
+    return value if isinstance(value, int) else None
+
+
+def uac_finding(enabled: int | None) -> Finding:
+    """O UAC; desligado, os programas mudam o PC sem pedir autorização."""
+    label_key = "analysis.security.uac"
+    if enabled is None:
+        return Finding(label_key, _UNREADABLE, Status.UNCHECKED)
+    if enabled:
+        return Finding(label_key, "setting.on", Status.OK)
+    return Finding(label_key, "setting.off", Status.PROBLEM, reason_key="analysis.reason.uac")
+
+
+def secure_boot_finding(enabled: int | None) -> Finding:
+    """O Secure Boot; sem o valor no registo, o PC não arranca em UEFI ou não o suporta."""
+    label_key = "analysis.security.secure_boot"
+    if enabled is None:
+        return Finding(label_key, "analysis.security.secure_boot.unsupported", Status.UNCHECKED)
+    if enabled:
+        return Finding(label_key, "setting.on", Status.OK)
+    return Finding(
+        label_key,
+        "setting.off",
+        Status.ATTENTION,
+        reason_key="analysis.reason.secure_boot",
+    )
+
+
+def tpm_finding(output: str | None, administrator: bool) -> Finding:
+    """O TPM, que o Windows 11 exige; só se lê como administrador."""
+    if not administrator:
+        return needs_administrator(_TPM_LABEL)
+    records = json_records(output)
+    if not records:
+        return Finding(_TPM_LABEL, _UNREADABLE, Status.UNCHECKED, needs_admin=True)
+    present, ready = records[0].get("Present") is True, records[0].get("Ready") is True
+    if present and ready:
+        return Finding(_TPM_LABEL, "analysis.security.tpm.ready", Status.OK, needs_admin=True)
+    result_key = "analysis.security.tpm.not_ready" if present else "analysis.security.tpm.missing"
+    return Finding(
+        _TPM_LABEL,
+        result_key,
+        Status.ATTENTION,
+        needs_admin=True,
+        reason_key="analysis.reason.tpm",
+    )
+
+
 def updates_finding(output: str | None) -> Finding:
     count = output.strip() if output is not None else ""
     if not count.isdigit():
@@ -115,13 +186,24 @@ def _restart_pending() -> bool:
 
 def restart_finding(pending: bool) -> Finding:
     if pending:
-        return Finding("analysis.security.restart", "analysis.yes", Status.ATTENTION)
+        return Finding(
+            "analysis.security.restart",
+            "analysis.yes",
+            Status.ATTENTION,
+            reason_key="analysis.reason.restart",
+        )
     return Finding("analysis.security.restart", "analysis.no", Status.OK)
 
 
 def uptime_finding(days: int) -> Finding:
     status = Status.ATTENTION if days >= UPTIME_ATTENTION_DAYS else Status.OK
-    return Finding("analysis.security.uptime", "analysis.days", status, {"days": str(days)})
+    return Finding(
+        "analysis.security.uptime",
+        "analysis.days",
+        status,
+        {"days": str(days), "limit": str(UPTIME_ATTENTION_DAYS)},
+        reason_key="analysis.reason.uptime",
+    )
 
 
 def security_suggestions(
@@ -130,6 +212,12 @@ def security_suggestions(
     suggestions: list[str] = []
     if any(finding.status is Status.PROBLEM for finding in protection):
         suggestions.append("analysis.security.suggestion.protection")
+    for label_key, suggestion in (
+        ("analysis.security.secure_boot", "analysis.security.suggestion.secure_boot"),
+        (_TPM_LABEL, "analysis.security.suggestion.tpm"),
+    ):
+        if any(f.label_key == label_key and f.needs_action for f in protection):
+            suggestions.append(suggestion)
     if updates.status is Status.ATTENTION:
         suggestions.append("analysis.security.suggestion.updates")
     if needs_attention(restart):
@@ -139,9 +227,13 @@ def security_suggestions(
 
 def analyze_security(report: Report) -> Outcome:
     report(Step("analysis.security.step", 0, 0))
+    administrator = is_admin()
     protection = [
         *antivirus_findings(run_powershell(_ANTIVIRUS_SCRIPT)),
         *firewall_findings(run_powershell(_FIREWALL_SCRIPT)),
+        uac_finding(_registry_number(_UAC_KEY, "EnableLUA")),
+        secure_boot_finding(_registry_number(_SECURE_BOOT_KEY, "UEFISecureBootEnabled")),
+        tpm_finding(run_powershell(_TPM_SCRIPT) if administrator else None, administrator),
     ]
     report(Step("analysis.security.updates.step", 0, 0))
     updates = updates_finding(run_powershell(_UPDATES_SCRIPT))

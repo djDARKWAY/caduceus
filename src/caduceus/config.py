@@ -23,6 +23,7 @@ PROGRESS_REFRESH_SECONDS = 0.1  # intervalo mínimo entre redesenhos da barra de
 CONFIRM_WIDTH  = 90         # largura do quadro de confirmação, em colunas
 TABLE_MAX_ROWS = 10         # linhas da tabela visíveis de cada vez (as outras deslocam-se)
 MAX_LISTED_PLACES = 3       # locais listados num aviso do resultado (os restantes são contados)
+MAX_LISTED_REASONS = 4      # motivos listados num relatório da análise (os restantes são contados)
 
 # ==============================================================================
 # 3. WINDOW
@@ -66,3 +67,22 @@ STARTUP_MANY_PROGRAMS        = 10    # a partir de tantos programas de arranque,
 MEMORY_USE_ATTENTION_PERCENT = 80    # a partir desta memória em uso, pede atenção
 MEMORY_USE_PROBLEM_PERCENT   = 90    # a partir desta, a memória em uso é um problema
 UPTIME_ATTENTION_DAYS        = 7     # a partir de tantos dias sem reiniciar, pede atenção
+DISK_WEAR_ATTENTION_PERCENT  = 80    # a partir deste desgaste de um SSD, pede atenção
+DISK_WEAR_PROBLEM_PERCENT    = 95    # a partir deste, o desgaste é um problema
+DISK_TEMPERATURE_ATTENTION_C = 60    # a partir desta temperatura de um disco, pede atenção
+DISK_TEMPERATURE_PROBLEM_C   = 70    # a partir desta, a temperatura é um problema
+STABILITY_WINDOW_DAYS        = 30    # dias que se olham para trás nos encerramentos e ecrãs azuis
+APP_CRASH_WINDOW_DAYS        = 7     # dias que se olham para trás nas falhas de programas
+STABILITY_FAILURES_ATTENTION = 1     # a partir de tantos encerramentos ou ecrãs azuis, pede atenção
+STABILITY_FAILURES_PROBLEM   = 3     # a partir de tantos, é um problema
+APP_CRASH_ATTENTION          = 5     # a partir de tantas falhas de programas, pede atenção
+WINDOWS_SUPPORT_WARNING_DAYS = 90    # faltando tantos dias para o fim do suporte, pede atenção
+# Fim das atualizações do Windows 10 e 11 Home e Pro, por versão (ano-mês-dia). A Microsoft publica
+# estas datas em learn.microsoft.com/lifecycle e as versões novas só entram aqui à mão
+WINDOWS_SUPPORT_END_DATES = {
+    "10-22H2": "2025-10-14",
+    "11-22H2": "2024-10-08",
+    "11-23H2": "2025-11-11",
+    "11-24H2": "2026-10-13",
+    "11-25H2": "2027-10-12",
+}

@@ -11,7 +11,10 @@ from caduceus.analysis.disk import analyze_disk
 from caduceus.analysis.memory import analyze_memory
 from caduceus.analysis.programs import analyze_programs
 from caduceus.analysis.security import analyze_security
+from caduceus.analysis.stability import analyze_stability
 from caduceus.analysis.startup import analyze_startup
+from caduceus.analysis.system import analyze_system
+from caduceus.config import APP_CRASH_WINDOW_DAYS, STABILITY_WINDOW_DAYS
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
 from caduceus.controllers.tables import (
     drives_menu,
@@ -328,6 +331,7 @@ ANALYSIS_CHECKS_MENU = Menu(
             "analysis.disk",
             action=analyze_disk(_CLEANUP_ESTIMATES),
             description_key="analysis.disk.description",
+            admin=AdminNeed.SOME,
         ),
         MenuItem(
             "analysis.startup",
@@ -338,6 +342,7 @@ ANALYSIS_CHECKS_MENU = Menu(
             "analysis.memory",
             action=analyze_memory,
             description_key="analysis.memory.description",
+            admin=AdminNeed.SOME,
         ),
         MenuItem(
             "analysis.programs",
@@ -348,11 +353,26 @@ ANALYSIS_CHECKS_MENU = Menu(
             "analysis.security",
             action=analyze_security,
             description_key="analysis.security.description",
+            admin=AdminNeed.SOME,
+        ),
+        MenuItem(
+            "analysis.stability",
+            action=analyze_stability,
+            description_key="analysis.stability.description",
+            description_values={
+                "days": str(STABILITY_WINDOW_DAYS),
+                "crash_days": str(APP_CRASH_WINDOW_DAYS),
+            },
         ),
         MenuItem(
             "analysis.devices",
             action=analyze_devices,
             description_key="analysis.devices.description",
+        ),
+        MenuItem(
+            "analysis.system",
+            action=analyze_system,
+            description_key="analysis.system.description",
         ),
     ),
 )

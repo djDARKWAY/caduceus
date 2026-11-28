@@ -21,17 +21,26 @@ class Status(Enum):
 
 # Do menos ao mais grave: uma leitura que falhou nunca passa por OK
 _SEVERITY = (Status.OK, Status.UNCHECKED, Status.ATTENTION, Status.PROBLEM)
+_NEEDS_ACTION = (Status.ATTENTION, Status.PROBLEM)
+NEEDS_ADMIN_RESULT = "analysis.needs_admin"
 
 
+# `values` completam os textos do nome, do resultado e do motivo (um número é um tamanho em bytes).
+# `needs_admin` marca a verificação que só se lê como administrador (sem ele, o estado é
+# `UNCHECKED`). `reason_key` é o texto que explica porque pede atenção (o limiar, por exemplo), e só
+# se mostra quando o estado é `ATTENTION` ou `PROBLEM`.
 @dataclass(frozen=True)
 class Finding:
-    """Uma linha do relatório: o que se verificou, o resultado e o estado (None quando só informa).
-    Os valores completam os dois textos; um número é um tamanho em bytes."""
-
     label_key: str
     result_key: str
-    status: Status | None = None
+    status: Status | None = None  # None quando a linha só informa
     values: Mapping[str, int | str] = field(default_factory=dict)
+    needs_admin: bool = False
+    reason_key: str | None = None
+
+    @property
+    def needs_action(self) -> bool:
+        return self.status in _NEEDS_ACTION
 
 
 @dataclass(frozen=True)
@@ -47,4 +56,9 @@ class Analysis:
 
 
 def needs_attention(findings: tuple[Finding, ...] | list[Finding]) -> bool:
-    return any(finding.status in (Status.ATTENTION, Status.PROBLEM) for finding in findings)
+    return any(finding.needs_action for finding in findings)
+
+
+def needs_administrator(label_key: str) -> Finding:
+    """A linha de uma verificação que só se lê como administrador, quando ele falta."""
+    return Finding(label_key, NEEDS_ADMIN_RESULT, Status.UNCHECKED, needs_admin=True)

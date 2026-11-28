@@ -9,7 +9,7 @@ agendadas de arranque, e lê o plano de energia ativo.
 from collections.abc import Sequence
 
 from caduceus.analysis.findings import Analysis, Finding, Status
-from caduceus.config import STARTUP_MANY_PROGRAMS
+from caduceus.config import STARTUP_HIGH_IMPACT_MB, STARTUP_MANY_PROGRAMS
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.performance.power_plan import active_plan
 from caduceus.maintenance.performance.scheduled_tasks import list_scheduled_tasks
@@ -35,13 +35,15 @@ def startup_analysis(enabled: Sequence[StartupEntry], tasks: int, plan_key: str)
             "analysis.startup.programs",
             "analysis.count",
             Status.ATTENTION if many else Status.OK,
-            {"count": str(len(enabled))},
+            {"count": str(len(enabled)), "limit": str(STARTUP_MANY_PROGRAMS)},
+            reason_key="analysis.reason.startup_many",
         ),
         Finding(
             "analysis.startup.high",
             "analysis.count",
             Status.ATTENTION if high else Status.OK,
-            {"count": str(len(high))},
+            {"count": str(len(high)), "limit": str(STARTUP_HIGH_IMPACT_MB)},
+            reason_key="analysis.reason.startup_high",
         ),
         *(
             Finding(

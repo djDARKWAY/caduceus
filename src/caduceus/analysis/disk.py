@@ -1,21 +1,35 @@
-"""
+r"""
 Disco e limpeza
 
-Lê o espaço livre de cada unidade fixa, a saúde que o Windows dá a cada disco físico
-(`Get-PhysicalDisk`), quanto as limpezas da Manutenção manual libertariam agora (pelas mesmas
-estimativas, só de leitura) e o espaço que o ficheiro da hibernação ocupa.
+Lê o espaço livre de cada unidade fixa, o modelo, o tipo e a saúde que o Windows dá a cada disco
+físico (`Get-PhysicalDisk`), se o TRIM está ativo nos SSD (`fsutil`), quanto as limpezas da
+Manutenção manual libertariam agora (pelas mesmas estimativas, só de leitura) e o espaço que o
+ficheiro da hibernação ocupa. Como administrador, lê ainda os contadores de fiabilidade de cada
+disco (`Get-StorageReliabilityCounter`): temperatura, desgaste, e erros.
 """
 
 import os
+import re
 from collections.abc import Sequence
 
-from caduceus.analysis.findings import Analysis, Finding, Status, needs_attention
+from caduceus.analysis.findings import (
+    Analysis,
+    Finding,
+    Status,
+    needs_administrator,
+    needs_attention,
+)
 from caduceus.config import (
     CLEANUP_GAIN_ATTENTION_MB,
     DISK_FREE_ATTENTION_PERCENT,
     DISK_FREE_PROBLEM_PERCENT,
+    DISK_TEMPERATURE_ATTENTION_C,
+    DISK_TEMPERATURE_PROBLEM_C,
+    DISK_WEAR_ATTENTION_PERCENT,
+    DISK_WEAR_PROBLEM_PERCENT,
 )
 from caduceus.maintenance.actions import Action, Estimator, Outcome, Report, Step
+from caduceus.maintenance.admin import is_admin
 from caduceus.maintenance.free_space.hibernation import is_hibernation_on
 from caduceus.maintenance.performance.optimize_drives import Drive, list_drives
 from caduceus.maintenance.powershell import json_records, run_powershell
@@ -25,12 +39,33 @@ _BYTES_PER_MB = 1024 * 1024
 _TOP_CLEANUPS = 3
 _UNREADABLE = "analysis.unreadable"
 _APPROXIMATE = "analysis.size.approximate"
-_HEALTH_SCRIPT = """
+_HEALTH_LABEL = "analysis.disk.health"
+_SMART_LABEL = "analysis.disk.smart"
+_TRIM_LABEL = "analysis.disk.trim"
+_TEMPERATURE_LABEL = "analysis.disk.temperature"
+_WEAR_LABEL = "analysis.disk.wear"
+_ERRORS_LABEL = "analysis.disk.errors"
+_DISKS_SCRIPT = """
 $disks = Get-PhysicalDisk | ForEach-Object {
-  [pscustomobject]@{ Name = "$($_.FriendlyName)"; Health = "$($_.HealthStatus)" }
+  [pscustomobject]@{
+    Name = "$($_.FriendlyName)"; Health = "$($_.HealthStatus)"; Media = "$($_.MediaType)"
+    Bus = "$($_.BusType)"; Size = [int64]$_.Size
+  }
 }
 ConvertTo-Json -InputObject @($disks) -Compress
 """
+_RELIABILITY_SCRIPT = """
+$counters = Get-PhysicalDisk | ForEach-Object {
+  $r = $_ | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+  [pscustomobject]@{
+    Name = "$($_.FriendlyName)"; Temperature = $r.Temperature; Wear = $r.Wear
+    ReadErrors = $r.ReadErrorsTotal; WriteErrors = $r.WriteErrorsTotal
+  }
+}
+ConvertTo-Json -InputObject @($counters) -Compress
+"""
+_TRIM_SCRIPT = "fsutil behavior query DisableDeleteNotify"
+_TRIM_NTFS = re.compile(r"NTFS\s+DisableDeleteNotify\s*=\s*(\d)")
 # O nome do estado de saúde que o Windows dá (não muda com o idioma): o texto e o estado
 _HEALTH = {
     "Healthy": ("analysis.disk.health.healthy", Status.OK),
@@ -50,16 +85,20 @@ def free_space_status(percent: int) -> Status:
 
 def drive_finding(drive: Drive) -> Finding:
     percent = drive.free_bytes * 100 // drive.size_bytes if drive.size_bytes else 0
+    status = free_space_status(percent)
+    limit = DISK_FREE_PROBLEM_PERCENT if status is Status.PROBLEM else DISK_FREE_ATTENTION_PERCENT
     return Finding(
         "analysis.disk.free",
         "analysis.disk.free.result",
-        free_space_status(percent),
+        status,
         {
             "drive": f"{drive.letter}:",
             "free": drive.free_bytes,
             "size": drive.size_bytes,
             "percent": str(percent),
+            "limit": str(limit),
         },
+        reason_key="analysis.reason.disk_free",
     )
 
 
@@ -69,15 +108,135 @@ def drive_findings(drives: list[Drive] | None) -> list[Finding]:
     return [drive_finding(drive) for drive in drives]
 
 
-def health_findings(output: str | None) -> list[Finding]:
+def _disk_name(record: dict[str, object]) -> str:
+    return str(record.get("Name", "")) or "-"
+
+
+def health_findings(records: list[dict[str, object]] | None) -> list[Finding]:
     """A saúde de cada disco físico; sem lista legível, uma só linha «não verificado»."""
-    unreadable = [Finding("analysis.disk.health.label", _UNREADABLE, Status.UNCHECKED)]
+    findings = [
+        Finding(
+            _HEALTH_LABEL,
+            *_HEALTH.get(str(record.get("Health", "")), _UNKNOWN_HEALTH),
+            {"name": _disk_name(record)},
+        )
+        for record in records or ()
+    ]
+    return findings or [Finding("analysis.disk.health.label", _UNREADABLE, Status.UNCHECKED)]
+
+
+def model_findings(records: list[dict[str, object]] | None) -> list[Finding]:
+    """O modelo, o tipo, o barramento e o tamanho de cada disco físico (só informa)."""
     findings: list[Finding] = []
-    for record in json_records(output) or ():
-        result_key, status = _HEALTH.get(str(record.get("Health", "")), _UNKNOWN_HEALTH)
-        name = str(record.get("Name", "")) or "-"
-        findings.append(Finding("analysis.disk.health", result_key, status, {"name": name}))
-    return findings or unreadable
+    for record in records or ():
+        size = record.get("Size")
+        media = str(record.get("Media", ""))
+        findings.append(
+            Finding(
+                "analysis.disk.model",
+                "analysis.disk.model.result",
+                values={
+                    "name": _disk_name(record),
+                    "media": media if media not in ("", "Unspecified") else "-",
+                    "bus": str(record.get("Bus", "")) or "-",
+                    "size": size if isinstance(size, int) else 0,
+                },
+            )
+        )
+    return findings
+
+
+def has_ssd(records: list[dict[str, object]] | None) -> bool:
+    return any(record.get("Media") == "SSD" for record in records or ())
+
+
+def trim_finding(output: str | None) -> Finding:
+    """O TRIM nos volumes NTFS; `DisableDeleteNotify = 0` quer dizer que está ativo."""
+    match = _TRIM_NTFS.search(output) if output is not None else None
+    if match is None:
+        return Finding(_TRIM_LABEL, _UNREADABLE, Status.UNCHECKED)
+    if match.group(1) == "0":
+        return Finding(_TRIM_LABEL, "setting.on", Status.OK)
+    return Finding(_TRIM_LABEL, "setting.off", Status.ATTENTION, reason_key="analysis.reason.trim")
+
+
+def _number(record: dict[str, object], key: str) -> int | None:
+    value = record.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _level(value: int, attention: int, problem: int) -> Status:
+    if value >= problem:
+        return Status.PROBLEM
+    return Status.ATTENTION if value >= attention else Status.OK
+
+
+def _counter_findings(record: dict[str, object]) -> list[Finding]:
+    """As linhas de fiabilidade de um disco; o que o disco não indica não aparece."""
+    name = {"name": _disk_name(record)}
+    findings: list[Finding] = []
+    temperature = _number(record, "Temperature")
+    if temperature:
+        status = _level(temperature, DISK_TEMPERATURE_ATTENTION_C, DISK_TEMPERATURE_PROBLEM_C)
+        limit = (
+            DISK_TEMPERATURE_PROBLEM_C if status is Status.PROBLEM else DISK_TEMPERATURE_ATTENTION_C
+        )
+        values = {**name, "degrees": str(temperature), "limit": str(limit)}
+        findings.append(
+            Finding(
+                _TEMPERATURE_LABEL,
+                "analysis.disk.temperature.result",
+                status,
+                values,
+                needs_admin=True,
+                reason_key="analysis.reason.disk_temperature",
+            )
+        )
+    wear = _number(record, "Wear")
+    if wear is not None:
+        status = _level(wear, DISK_WEAR_ATTENTION_PERCENT, DISK_WEAR_PROBLEM_PERCENT)
+        limit = (
+            DISK_WEAR_PROBLEM_PERCENT if status is Status.PROBLEM else DISK_WEAR_ATTENTION_PERCENT
+        )
+        findings.append(
+            Finding(
+                _WEAR_LABEL,
+                "analysis.disk.wear.result",
+                status,
+                {**name, "percent": str(wear), "limit": str(limit)},
+                needs_admin=True,
+                reason_key="analysis.reason.disk_wear",
+            )
+        )
+    errors = (_number(record, "ReadErrors") or 0) + (_number(record, "WriteErrors") or 0)
+    if errors:
+        findings.append(
+            Finding(
+                _ERRORS_LABEL,
+                "analysis.count",
+                Status.ATTENTION,
+                {**name, "count": str(errors)},
+                needs_admin=True,
+                reason_key="analysis.reason.disk_errors",
+            )
+        )
+    return findings
+
+
+def reliability_findings(
+    records: list[dict[str, object]] | None, administrator: bool
+) -> list[Finding]:
+    """Os contadores de fiabilidade dos discos, que só se leem como administrador."""
+    if not administrator:
+        return [needs_administrator(_SMART_LABEL)]
+    if records is None:
+        return [Finding(_SMART_LABEL, _UNREADABLE, Status.UNCHECKED, needs_admin=True)]
+    findings = [finding for record in records for finding in _counter_findings(record)]
+    if not findings:
+        return [
+            Finding(_SMART_LABEL, "analysis.disk.smart.none", Status.UNCHECKED, needs_admin=True)
+        ]
+    return findings
 
 
 def gain_findings(gains: Sequence[tuple[str, int]]) -> list[Finding]:
@@ -90,7 +249,8 @@ def gain_findings(gains: Sequence[tuple[str, int]]) -> list[Finding]:
             "analysis.disk.gain",
             _APPROXIMATE,
             Status.ATTENTION if worth_it else Status.OK,
-            {"size": total},
+            {"size": total, "limit": str(CLEANUP_GAIN_ATTENTION_MB // 1024)},
+            reason_key="analysis.reason.cleanup_gain",
         ),
         *(
             Finding(label_key, _APPROXIMATE, values={"size": gain})
@@ -122,15 +282,25 @@ def _hibernation_finding() -> Finding:
 
 
 def disk_suggestions(
-    drives: list[Finding], health: list[Finding], gains: list[Finding]
+    drives: list[Finding], health: list[Finding], gains: list[Finding], extra: list[Finding]
 ) -> tuple[str, ...]:
+    """As sugestões: cópias de segurança se um disco falha (saúde, desgaste ou erros), limpar se o
+    ganho é grande, e libertar espaço de outra forma se o disco enche e a limpeza pouco dá."""
+
+    def flagged(*label_keys: str) -> bool:
+        return any(f.needs_action and f.label_key in label_keys for f in extra)
+
     suggestions: list[str] = []
-    if needs_attention(health):
+    if needs_attention(health) or flagged(_WEAR_LABEL, _ERRORS_LABEL):
         suggestions.append("analysis.disk.suggestion.backup")
     if needs_attention(gains):
         suggestions.append("analysis.disk.suggestion.cleanup")
     elif needs_attention(drives):
         suggestions.append("analysis.disk.suggestion.space")
+    if flagged(_TEMPERATURE_LABEL):
+        suggestions.append("analysis.disk.suggestion.temperature")
+    if flagged(_TRIM_LABEL):
+        suggestions.append("analysis.disk.suggestion.trim")
     return tuple(suggestions)
 
 
@@ -149,11 +319,21 @@ def analyze_disk(estimators: Sequence[tuple[str, Estimator]]) -> Action:
 
     def analyze(report: Report) -> Outcome:
         report(Step("analysis.disk.step", 0, 0))
+        administrator = is_admin()
+        disks = json_records(run_powershell(_DISKS_SCRIPT))
         drives = drive_findings(list_drives())
-        health = health_findings(run_powershell(_HEALTH_SCRIPT))
+        health = health_findings(disks)
+        extra = [
+            *model_findings(disks),
+            *([trim_finding(run_powershell(_TRIM_SCRIPT))] if has_ssd(disks) else []),
+            *reliability_findings(
+                json_records(run_powershell(_RELIABILITY_SCRIPT)) if administrator else None,
+                administrator,
+            ),
+        ]
         gains = _estimate_gains(estimators, report)
-        findings = (*drives, *health, *gains, _hibernation_finding())
-        suggestions = disk_suggestions(drives, health, gains)
+        findings = (*drives, *health, *extra, *gains, _hibernation_finding())
+        suggestions = disk_suggestions(drives, health, gains, extra)
         return Outcome(0, 0, analysis=Analysis(findings, suggestions))
 
     return analyze
