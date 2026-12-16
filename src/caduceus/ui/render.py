@@ -78,6 +78,7 @@ BATCH_HINTS = (
 )
 
 NOT_COUNTED = "—"
+OPENS_LIST_MARK = "→"
 RUN_ALL_MARK = "►"
 RUN_FAST_MARK = "»"
 BULLET = "•"
@@ -281,7 +282,7 @@ def _render_estimates_table(texts: Texts, navigation: Navigation) -> RenderableT
         estimate = navigation.estimates.get(item.label_key)
         table.add_row(
             Text(f" {item_label(texts, item)}"),
-            format_estimate(estimate),
+            OPENS_LIST_MARK if item.submenu_loader is not None else format_estimate(estimate),
             style=_row_style(item, selected, blocked),
         )
     return table

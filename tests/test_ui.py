@@ -349,3 +349,20 @@ def test_only_the_options_that_fully_need_administrator_are_highlighted(
     item = MenuItem("option", admin=need)
 
     assert render._render_option(load_texts("en"), item, False, Settings()).style == expected
+
+
+def test_an_option_that_opens_a_list_shows_an_arrow_instead_of_a_gain() -> None:
+    menu = Menu(
+        "cleanup.title",
+        (
+            MenuItem("a", label="estimated", estimate=lambda: None),
+            MenuItem("b", label="picker", submenu_loader=lambda: Menu("x", ())),
+        ),
+    )
+    console = Console(width=132, file=io.StringIO(), record=True)
+
+    console.print(render._render_menu(load_texts("en"), Navigation(menus=(menu,))))
+
+    lines = console.export_text().splitlines()
+    assert "→" in next(line for line in lines if "picker" in line)
+    assert "—" in next(line for line in lines if "estimated" in line)
