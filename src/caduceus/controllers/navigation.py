@@ -3,9 +3,9 @@ Navegação
 
 Lógica pura da navegação nos menus: dado o estado e uma tecla, devolve o novo estado. Um menu com
 estimativas (o da limpeza) calcula-as ao abrir e, depois de cada ação, só a dessa ação. Uma opção
-bloqueada pelo Modo seguro, que exige um administrador que não há ou que não se aplica ao que o
-menu descreve, não se pode selecionar: o cursor salta-a. Com o resultado de uma ação no ecrã, só o
-ENTER faz alguma coisa (volta ao menu); com um pedido de confirmação, só o ENTER (confirma) e o
+que exige um administrador que não há não aparece; uma bloqueada pelo Modo seguro, ou que não se
+aplica ao que o menu descreve, aparece mas o cursor salta-a. Com o resultado de uma ação no ecrã, só
+o ENTER faz alguma coisa (volta ao menu); com um pedido de confirmação, só o ENTER (confirma) e o
 BACKSPACE (cancela); com um aviso, só o BACKSPACE (volta). Depois de uma ação que muda a lista
 (desinstalar um programa), a lista volta a criar-se quando o utilizador sai do resultado ou do
 aviso, mesmo que a ação esteja no submenu de uma linha da tabela (volta-se então à tabela, que
@@ -19,6 +19,7 @@ que a corre e depois chama `complete`.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import date
 
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut, item_label
@@ -55,6 +56,7 @@ class Navigation:
     texts: Mapping[str, str] = field(default_factory=dict)  # para ordenar o texto que se vê
     sort: Sort | None = None  # a coluna ordenada do menu aberto, se houver
     parent_sorts: tuple[Sort | None, ...] = ()  # a ordenação de cada menu por onde se entrou
+    marked: frozenset[str] = frozenset()  # chaves das linhas marcadas, nos menus com `batch`
 
     @property
     def estimating(self) -> bool:
@@ -71,6 +73,13 @@ class Navigation:
     @property
     def item(self) -> MenuItem:
         return self.menu.items[self.index]
+
+    @property
+    def chosen(self) -> MenuItem:
+        """A opção que o ENTER corre: a das linhas marcadas, se as houver, ou a do cursor."""
+        if self.menu.batch is None or not self.marked:
+            return self.item
+        return self.menu.batch([i for i in self.menu.items if i.label_key in self.marked])
 
 
 def _estimable(menu: Menu) -> tuple[str, ...]:
@@ -105,19 +114,24 @@ def _sort_value(navigation: Navigation, item: MenuItem, column: int) -> int | st
     cell = item.cells[column - 1] if column - 1 < len(item.cells) else None
     if isinstance(cell, str):
         return navigation.texts.get(cell, cell).casefold()
-    return cell
+    return cell.toordinal() if isinstance(cell, date) else cell
 
 
 def display_order(navigation: Navigation) -> list[int]:
     """Os índices das opções do menu pela ordem em que aparecem. Sem ordenação, é a do menu; com
-    ela, a da coluna escolhida, com a opção que corre tudo sempre em último."""
+    ela, a da coluna escolhida, com a opção que corre tudo sempre em último. As que só funcionam
+    como administrador não aparecem sem ele."""
     items = navigation.menu.items
+    shown = [
+        i for i, item in enumerate(items) if not blocked_by_missing_administrator(navigation, item)
+    ]
     sort = navigation.sort
     if sort is None:
-        return list(range(len(items)))
+        return shown
     valued: list[tuple[int | str, int]] = []
     unknown: list[int] = []
-    for index, item in enumerate(items):
+    for index in shown:
+        item = items[index]
         if item.runs_all:
             continue
         value = _sort_value(navigation, item, sort.column)
@@ -126,7 +140,7 @@ def display_order(navigation: Navigation) -> list[int]:
         else:
             valued.append((value, index))
     valued.sort(key=lambda pair: pair[0], reverse=sort.descending)
-    runs_all = [index for index, item in enumerate(items) if item.runs_all]
+    runs_all = [index for index in shown if items[index].runs_all]
     return [index for _value, index in valued] + unknown + runs_all
 
 
@@ -135,7 +149,7 @@ def blocked_by_safe_mode(navigation: Navigation, item: MenuItem) -> bool:
 
 
 def blocked_by_missing_administrator(navigation: Navigation, item: MenuItem) -> bool:
-    """As opções que só funcionam como administrador não se escolhem sem ele: não fariam nada."""
+    """As opções que só funcionam como administrador não aparecem sem ele: não fariam nada."""
     return item.admin is AdminNeed.ALL and not navigation.administrator
 
 
@@ -221,9 +235,10 @@ def _enter(navigation: Navigation) -> Navigation:
     submenu = item.submenu_loader() if item.submenu_loader is not None else item.submenu
     if submenu is not None:
         free = [i for i, other in enumerate(submenu.items) if not is_blocked(navigation, other)]
-        if not free:
+        # Uma lista com linhas para marcar abre mesmo com todas bloqueadas: o estado diz porquê
+        if not free and submenu.batch is None:
             return replace(navigation, notice=NOTHING_SELECTABLE_NOTICE)
-        first = free[0]
+        first = free[0] if free else 0
         return replace(
             navigation,
             menus=(*navigation.menus, submenu),
@@ -244,6 +259,7 @@ def _back(navigation: Navigation) -> Navigation:
         menus=navigation.menus[:-1],
         selected=navigation.selected[:-1],
         sort=navigation.parent_sorts[-1] if navigation.parent_sorts else None,
+        marked=frozenset(),
         parent_sorts=navigation.parent_sorts[:-1],
     )
 
@@ -326,7 +342,9 @@ def _reload(navigation: Navigation) -> Navigation:
     parent = navigation.menus[-2].items[navigation.selected[-2]]
     assert parent.submenu_loader is not None  # garantido por `_table_level`
     position = display_order(navigation).index(navigation.index)
-    reloaded = replace(navigation, menus=(*navigation.menus[:-1], parent.submenu_loader()))
+    reloaded = replace(
+        navigation, menus=(*navigation.menus[:-1], parent.submenu_loader()), marked=frozenset()
+    )
     order = display_order(reloaded)
     index = order[min(position, len(order) - 1)]
     reloaded = replace(reloaded, selected=(*navigation.selected[:-1], index))
@@ -335,14 +353,34 @@ def _reload(navigation: Navigation) -> Navigation:
 
 def _answer_confirmation(navigation: Navigation, key: Key) -> Navigation:
     if key is Key.ENTER:
-        action = _action_for(navigation, navigation.item)
+        action = _action_for(navigation, navigation.chosen)
         return replace(navigation, confirming=False, running=action)
     if key is Key.BACK:
         return replace(navigation, confirming=False)
     return navigation
 
 
+def _markable(navigation: Navigation, item: MenuItem) -> bool:
+    return bool(item.cells) and not is_blocked(navigation, item)
+
+
+def _mark(navigation: Navigation, key: Key) -> Navigation:
+    """O espaço marca ou desmarca a linha do cursor, o A marca todas (ou nenhuma, se já estão todas)
+    e o ENTER pede confirmação para as marcadas; sem nenhuma, não faz nada."""
+    markable = frozenset(i.label_key for i in navigation.menu.items if _markable(navigation, i))
+    if key is Key.LETTER_A:
+        marked = frozenset() if navigation.marked == markable else markable
+        return replace(navigation, marked=marked)
+    if key is Key.SPACE:
+        return replace(
+            navigation, marked=navigation.marked ^ (markable & {navigation.item.label_key})
+        )
+    return replace(navigation, confirming=bool(navigation.marked))
+
+
 def _navigate(navigation: Navigation, key: Key) -> Navigation:
+    if navigation.menu.batch is not None and key in (Key.SPACE, Key.LETTER_A, Key.ENTER):
+        return _mark(navigation, key)
     if key.column is not None:
         return _sort(navigation, key.column)
     if key is Key.UP:

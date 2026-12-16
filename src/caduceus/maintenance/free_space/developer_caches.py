@@ -5,8 +5,10 @@ Apaga as caches de pacotes do npm, do pnpm, do Yarn, do Bun, do pip, do uv, do P
 do pre-commit, do NuGet, do Gradle, do Cargo, do Go e do Dart, os navegadores e binários
 descarregados pelo Playwright, pelo Cypress, pelo Puppeteer, pelo Electron e pelo node-gyp, a cache
 de pacotes do Unity, a Derived Data Cache do Unreal Engine, a cache de componentes do Visual Studio
-e as caches dos IDE da JetBrains (que se reconstroem com uma nova indexação). Os pacotes voltam a
-ser descarregados na próxima compilação ou instalação (sem rede, essa compilação falha). Não mexe
+as caches dos IDE da JetBrains (que se reconstroem com uma nova indexação) e as versões antigas das
+extensões do VS Code. Poupa os ambientes virtuais do Poetry, que vivem dentro da cache, e não mexe
+na do Dart enquanto houver ferramentas instaladas globalmente, que dependem dela. Os pacotes
+voltam a ser descarregados na próxima compilação ou instalação (sem rede, essa falha). Não mexe
 nos projetos, nos `node_modules` nem na pasta `.nuget\packages`. O que não está instalado é
 ignorado.
 """
@@ -16,6 +18,10 @@ from pathlib import Path
 
 from caduceus.maintenance.actions import Outcome, Report
 from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
+from caduceus.maintenance.free_space.vscode_extensions import (
+    clean_old_extensions,
+    estimate_old_extensions,
+)
 
 LOCATIONS = (
     Location(r"%LOCALAPPDATA%\npm-cache", "category.npm_cache"),
@@ -70,8 +76,16 @@ def _locations() -> tuple[Location, ...]:
 
 
 def clean_developer_caches(report: Report) -> Outcome:
-    return clean_locations(_locations(), report)
+    caches = clean_locations(_locations(), report)
+    extensions = clean_old_extensions(report)
+    return Outcome(
+        caches.items + extensions.items,
+        caches.bytes_freed + extensions.bytes_freed,
+        caches.failures + extensions.failures,
+        caches.admin_required,
+        caches.rows + extensions.rows,
+    )
 
 
 def estimate_developer_caches() -> int:
-    return estimate_locations(_locations())
+    return estimate_locations(_locations()) + estimate_old_extensions()

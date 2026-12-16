@@ -8,7 +8,7 @@ from caduceus.maintenance.free_space import recycle_bin
 def emptied(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     drives = {"C:\\": (3, 3000), "D:\\": (0, 0), "E:\\": (2, 500)}
     emptied: list[str] = []
-    monkeypatch.setattr(recycle_bin, "_fixed_drives", lambda: list(drives))
+    monkeypatch.setattr(recycle_bin, "fixed_drives", lambda: list(drives))
     monkeypatch.setattr(recycle_bin, "_query", lambda drive: drives[drive])
     monkeypatch.setattr(recycle_bin, "_empty", emptied.append)
     return emptied

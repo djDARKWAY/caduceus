@@ -5,8 +5,9 @@ Os tipos com que os menus se descrevem: o `Menu`, a `MenuItem` (o que cada opç�
 o que uma opção exige de administrador. Só dados, sem lógica de navegação.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from enum import Enum
 
 from caduceus.controllers.keys import Key
@@ -49,7 +50,8 @@ class Shortcut:
 # quando o utilizador sai do resultado; `unavailable`, a opção que não se aplica ao que o menu
 # descreve (esbatida e saltada pelo cursor, mas sempre visível); `value`, o valor atual da opção
 # (a chave do texto traduzido), mostrado ao lado do nome quando a opção troca entre valores;
-# `shortcuts`, as teclas que, no relatório da opção, levam logo a outros menus.
+# `shortcuts`, as teclas que, no relatório da opção, levam logo a outros menus; `seconds`, a duração
+# aproximada da ação, que as opções que correm tudo somam e mostram.
 @dataclass(frozen=True)
 class MenuItem:
     label_key: str
@@ -70,19 +72,21 @@ class MenuItem:
     only_without_admin: bool = False  # só faz sentido sem administrador (fica esbatida com ele)
     label: str | None = None
     description_values: Mapping[str, str] = field(default_factory=dict)
-    cells: tuple[int | str | None, ...] = ()
+    cells: tuple[int | str | date | None, ...] = ()
     submenu_loader: Callable[[], "Menu"] | None = None
     instant: bool = False
     refreshes_menu: bool = False
     unavailable: bool = False
     value: Callable[[], str] | None = None
     shortcuts: tuple[Shortcut, ...] = ()
+    seconds: int = 0
 
 
 # `columns` são os títulos (a chave do texto) e a largura das colunas das células das opções,
 # quando o menu é uma tabela; `name_width`, a largura da coluna do nome, se não for a habitual;
 # `title`, o título criado ao abrir o menu (por exemplo, o nome de um programa), em vez de
-# `title_key`
+# `title_key`; `unavailable_key`, o texto que explica porque há opções esbatidas; `batch`, nos menus
+# em que se marcam várias linhas, o que cria a opção que corre sobre as marcadas
 @dataclass(frozen=True)
 class Menu:
     title_key: str
@@ -92,6 +96,8 @@ class Menu:
     name_key: str = "table.program"
     cells_are_estimates: bool = True
     title: str | None = None
+    unavailable_key: str = "blocked.unavailable"
+    batch: Callable[[Sequence[MenuItem]], MenuItem] | None = None
 
 
 def item_label(texts: Mapping[str, str], item: MenuItem) -> str:

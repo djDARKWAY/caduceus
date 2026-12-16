@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from caduceus.maintenance.actions import Action, Step
-from caduceus.maintenance.free_space import components, hibernation, restore_points, windows_old
+from caduceus.maintenance.actions import Step
+from caduceus.maintenance.free_space import components, restore_points, windows_old
 from caduceus.maintenance.system_tool import parse_percent, run_system_tool
 
 
@@ -78,22 +78,13 @@ def test_without_any_free_cleanup_profile_nothing_runs() -> None:
         windows_old.free_profile(set(range(10000)))
 
 
-@pytest.mark.parametrize(
-    "action",
-    [
-        restore_points.clean_restore_points,
-        hibernation.turn_off_hibernation,
-        hibernation.turn_on_hibernation,
-    ],
-)
-def test_system_setting_actions_without_administrator_ask_for_it_and_run_nothing(
-    action: Action, monkeypatch: pytest.MonkeyPatch
+def test_restore_points_without_administrator_ask_for_it_and_run_nothing(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(restore_points, "is_admin", lambda: False)
-    monkeypatch.setattr(hibernation, "is_admin", lambda: False)
     monkeypatch.setattr(subprocess, "Popen", refuse_to_launch)
 
-    outcome = action(lambda _: None)
+    outcome = restore_points.clean_restore_points(lambda _: None)
 
     assert outcome.admin_required
     assert outcome.rows == ()
@@ -144,10 +135,10 @@ def test_restore_points_are_deleted_for_the_system_drive_only(
 def test_a_failed_system_tool_is_reported_as_a_failure_and_not_as_space_freed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(hibernation, "is_admin", lambda: True)
+    monkeypatch.setattr(restore_points, "is_admin", lambda: True)
     monkeypatch.setattr(subprocess, "Popen", lambda command, **_kwargs: FakeProcess(command, 1))
 
-    outcome = hibernation.turn_off_hibernation(lambda _: None)
+    outcome = restore_points.clean_restore_points(lambda _: None)
 
     assert outcome.failures
     assert outcome.rows == ()
@@ -175,25 +166,3 @@ def test_a_running_tool_reports_progress_under_the_step_it_was_given(
     assert all(step.text_key == "cleanup.components.step" for step in steps)
     assert (42, 100) in [(step.done, step.total) for step in steps]
     assert (0, 0) in [(step.done, step.total) for step in steps]  # a barra anima-se até ao fim
-
-
-@pytest.mark.parametrize(
-    ("action", "expected_argument"),
-    [(hibernation.turn_off_hibernation, "off"), (hibernation.turn_on_hibernation, "on")],
-)
-def test_each_hibernation_option_runs_its_own_command(
-    action: Action, expected_argument: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    launched: list[FakeProcess] = []
-
-    def fake_popen(command: list[str], **_kwargs: object) -> FakeProcess:
-        launched.append(FakeProcess(command, 0))
-        return launched[-1]
-
-    monkeypatch.setattr(hibernation, "is_admin", lambda: True)
-    monkeypatch.setattr(subprocess, "Popen", fake_popen)
-
-    outcome = action(lambda _: None)
-
-    assert [process.command[1:] for process in launched] == [["/hibernate", expected_argument]]
-    assert len(outcome.rows) == 1

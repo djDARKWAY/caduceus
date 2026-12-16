@@ -5,7 +5,8 @@ Apaga as caches de aplicações conhecidas: Discord, Slack, Microsoft Teams, Tel
 Spotify, Zoom (neste, os registos), Notion, Obsidian, Figma, Postman, VS Code (incluindo as
 extensões descarregadas), Cursor, GitHub Desktop, a loja e a cache de transferências do Steam
 (`depotcache`), o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de multimédia), o
-OneDrive e o Google Drive (só os registos). Só mexe nas pastas de cache: nunca em contas, mensagens,
+OneDrive e o Google Drive (só os registos), e os instaladores que as aplicações descarregam para se
+atualizarem (Squirrel e electron-updater). Só mexe nas pastas de cache: nunca em contas, mensagens,
 notas, definições, jogos instalados nem nas músicas descarregadas do Spotify. As aplicações de
 conversa, trabalho e multimédia que estiverem abertas são fechadas à força antes de limpar (não as
 de programação, nem o Steam e o Epic, para não perder trabalho nem uma transferência). O que não
@@ -45,7 +46,16 @@ _APP_PROCESSES = (
 )
 _RELEASE_SECONDS = 1  # o tempo para o Windows libertar os ficheiros das aplicações fechadas
 _TELEGRAM = r"%APPDATA%\Telegram Desktop\tdata\user_data"
+_UPDATES = "category.app_update_leftovers"
+# Do electron-updater só sai o que ele descarregou: a pasta pode ter mais coisas da aplicação
+UPDATE_LEFTOVERS = (
+    Location(r"%LOCALAPPDATA%\SquirrelTemp", _UPDATES, min_age_hours=24),
+    Location(r"%LOCALAPPDATA%\*-updater\pending", _UPDATES),
+    Location(r"%LOCALAPPDATA%\*-updater", _UPDATES, pattern="installer.exe", files_only=True),
+    Location(r"%LOCALAPPDATA%\*-updater", _UPDATES, pattern="package.7z", files_only=True),
+)
 LOCATIONS = (
+    *UPDATE_LEFTOVERS,
     *chromium_caches(r"%APPDATA%\discord", "category.app_discord"),
     *chromium_caches(r"%APPDATA%\Slack", "category.app_slack"),
     *chromium_caches(r"%APPDATA%\Signal", "category.app_signal"),

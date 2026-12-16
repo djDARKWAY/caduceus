@@ -20,10 +20,12 @@ from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
     drives_menu,
+    node_modules_menu,
     programs_menu,
     startup_menu,
     tasks_menu,
     updates_menu,
+    vscode_workspaces_menu,
 )
 from caduceus.maintenance.admin import restart_as_administrator
 from caduceus.maintenance.free_space.app_caches import clean_app_caches, estimate_app_caches
@@ -35,11 +37,6 @@ from caduceus.maintenance.free_space.components import clean_components
 from caduceus.maintenance.free_space.developer_caches import (
     clean_developer_caches,
     estimate_developer_caches,
-)
-from caduceus.maintenance.free_space.hibernation import (
-    is_hibernation_on,
-    turn_off_hibernation,
-    turn_on_hibernation,
 )
 from caduceus.maintenance.free_space.icon_cache import clean_icon_cache, estimate_icon_cache
 from caduceus.maintenance.free_space.previous_windows import (
@@ -66,27 +63,6 @@ from caduceus.maintenance.performance.power_plan import (
     set_high_performance,
 )
 
-HIBERNATION_MENU = Menu(
-    "cleanup.hibernation.title",
-    (
-        MenuItem(
-            "cleanup.hibernation.off",
-            action=turn_off_hibernation,
-            description_key="cleanup.hibernation.off.description",
-            admin=AdminNeed.ALL,
-            risky=True,
-            confirm_key="cleanup.hibernation.confirm",
-        ),
-        MenuItem(
-            "cleanup.hibernation.on",
-            action=turn_on_hibernation,
-            description_key="cleanup.hibernation.on.description",
-            admin=AdminNeed.ALL,
-            risky=True,
-        ),
-    ),
-)
-
 CLEANUP_MENU = Menu(
     "cleanup.title",
     (
@@ -94,6 +70,7 @@ CLEANUP_MENU = Menu(
             "cleanup.temp_and_logs",
             action=clean_temp_and_logs,
             description_key="cleanup.temp_and_logs.description",
+            seconds=20,
             admin=AdminNeed.SOME,
             estimate=estimate_temp_and_logs,
         ),
@@ -101,6 +78,7 @@ CLEANUP_MENU = Menu(
             "cleanup.system_caches",
             action=clean_system_caches,
             description_key="cleanup.system_caches.description",
+            seconds=20,
             admin=AdminNeed.SOME,
             estimate=estimate_system_caches,
         ),
@@ -108,6 +86,7 @@ CLEANUP_MENU = Menu(
             "cleanup.icon_cache",
             action=clean_icon_cache,
             description_key="cleanup.icon_cache.description",
+            seconds=10,
             estimate=estimate_icon_cache,
             slow=True,
         ),
@@ -115,24 +94,39 @@ CLEANUP_MENU = Menu(
             "cleanup.browser_caches",
             action=clean_browser_caches,
             description_key="cleanup.browser_caches.description",
+            seconds=15,
             estimate=estimate_browser_caches,
         ),
         MenuItem(
             "cleanup.app_caches",
             action=clean_app_caches,
             description_key="cleanup.app_caches.description",
+            seconds=15,
             estimate=estimate_app_caches,
         ),
         MenuItem(
             "cleanup.developer_caches",
             action=clean_developer_caches,
             description_key="cleanup.developer_caches.description",
+            seconds=60,
             estimate=estimate_developer_caches,
+            slow=True,
+        ),
+        MenuItem(
+            "cleanup.node_modules",
+            submenu_loader=node_modules_menu,
+            description_key="cleanup.node_modules.description",
+        ),
+        MenuItem(
+            "cleanup.vscode_workspaces",
+            submenu_loader=vscode_workspaces_menu,
+            description_key="cleanup.vscode_workspaces.description",
         ),
         MenuItem(
             "cleanup.components",
             action=clean_components,
             description_key="cleanup.components.description",
+            seconds=600,
             admin=AdminNeed.ALL,
             slow=True,
         ),
@@ -140,6 +134,7 @@ CLEANUP_MENU = Menu(
             "cleanup.restore_points",
             action=clean_restore_points,
             description_key="cleanup.restore_points.description",
+            seconds=30,
             admin=AdminNeed.ALL,
             risky=True,
             confirm_key="cleanup.restore_points.confirm",
@@ -148,6 +143,7 @@ CLEANUP_MENU = Menu(
             "cleanup.previous_windows",
             action=clean_previous_windows,
             description_key="cleanup.previous_windows.description",
+            seconds=300,
             admin=AdminNeed.ALL,
             risky=True,
             confirm_key="cleanup.previous_windows.confirm",
@@ -158,21 +154,15 @@ CLEANUP_MENU = Menu(
             "cleanup.recent_history",
             action=clear_recent_history,
             description_key="cleanup.recent_history.description",
+            seconds=5,
         ),
         # A reciclagem fica por último, para esvaziar também o que as limpezas anteriores lá deixem
         MenuItem(
             "cleanup.recycle_bin",
             action=empty_recycle_bin,
             description_key="cleanup.recycle_bin.description",
+            seconds=10,
             estimate=estimate_recycle_bin,
-        ),
-        MenuItem(
-            "cleanup.hibernation",
-            HIBERNATION_MENU,
-            state=is_hibernation_on,
-            description_key="cleanup.hibernation.description",
-            admin=AdminNeed.ALL,
-            risky=True,
         ),
         MenuItem(
             "cleanup.fast",

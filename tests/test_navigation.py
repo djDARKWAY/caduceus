@@ -16,6 +16,7 @@ from caduceus.controllers.menus import (
 from caduceus.controllers.navigation import (
     Navigation,
     complete,
+    display_order,
     finish_estimates,
     press,
 )
@@ -31,11 +32,6 @@ WINDOWS_OLD_OPTION = next(
 )
 RECYCLE_BIN_OPTION = next(
     index for index, item in enumerate(CLEANUP_MENU.items) if item.action is empty_recycle_bin
-)
-HIBERNATION_OPTION = next(
-    index
-    for index, item in enumerate(CLEANUP_MENU.items)
-    if item.label_key == "cleanup.hibernation"
 )
 RISKY_OPTIONS = {index for index, item in enumerate(CLEANUP_MENU.items) if item.risky}
 
@@ -396,41 +392,10 @@ def test_after_run_all_every_estimate_is_calculated_again() -> None:
     )
 
 
-def open_hibernation(safe_mode: bool = False, administrator: bool = True) -> Navigation:
+def test_safe_mode_blocks_a_risky_option_before_its_submenu_opens() -> None:
+    submenu = Menu("sub", (MenuItem("inside"),))
     navigation = Navigation(
-        menus=(MAIN_MENU, CLEANUP_MENU),
-        selected=(0, HIBERNATION_OPTION),
-        settings=Settings(safe_mode=safe_mode),
-        administrator=administrator,
-    )
-    assert navigation.item.label_key == "cleanup.hibernation"
-    return press(navigation, Key.ENTER)
-
-
-def test_hibernation_opens_a_submenu_with_off_and_on() -> None:
-    navigation = open_hibernation()
-
-    assert [item.label_key for item in navigation.menu.items] == [
-        "cleanup.hibernation.off",
-        "cleanup.hibernation.on",
-    ]
-
-
-def test_turning_hibernation_off_asks_for_confirmation() -> None:
-    assert press(open_hibernation(), Key.ENTER).confirming
-
-
-def test_turning_hibernation_on_runs_straight_away() -> None:
-    navigation = press(press(open_hibernation(), Key.DOWN), Key.ENTER)
-
-    assert navigation.running is not None
-    assert not navigation.confirming
-
-
-def test_safe_mode_blocks_hibernation_before_the_submenu() -> None:
-    navigation = Navigation(
-        menus=(MAIN_MENU, CLEANUP_MENU),
-        selected=(0, HIBERNATION_OPTION),
+        menus=(Menu("test", (MenuItem("risky", submenu, risky=True),)),),
         settings=Settings(safe_mode=True),
     )
 
@@ -616,3 +581,14 @@ def test_without_administrator_the_scheduled_tasks_cannot_even_be_opened() -> No
     )
 
     assert press(navigation, Key.ENTER) == navigation
+
+
+def test_without_administrator_what_needs_it_is_not_shown_at_all() -> None:
+    navigation = blocked_by_admin_menu(administrator=False)
+
+    assert display_order(navigation) == [0, 2]
+    assert display_order(press(navigation, Key.COLUMN_1)) == [0, 2]
+
+
+def test_with_administrator_what_needs_it_is_shown() -> None:
+    assert display_order(blocked_by_admin_menu(administrator=True)) == [0, 1, 2]

@@ -6,6 +6,8 @@ tarefas agendadas, as unidades, os programas (instalados e da Store) e as atuali
 Cada um devolve um `Menu` com uma opção por linha da tabela.
 """
 
+from collections.abc import Sequence
+
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
 from caduceus.maintenance.apps.installed_programs import (
     InstalledProgram,
@@ -23,6 +25,18 @@ from caduceus.maintenance.apps.winget_upgrades import (
     UpgradableApp,
     list_upgradable,
     update_apps,
+)
+from caduceus.maintenance.free_space.node_modules import (
+    DELETABLE,
+    Project,
+    ProjectStatus,
+    delete_node_modules,
+    find_projects,
+)
+from caduceus.maintenance.free_space.vscode_workspaces import (
+    Workspace,
+    delete_workspaces,
+    find_deleted_workspaces,
 )
 from caduceus.maintenance.performance.optimize_drives import Drive, list_drives, optimize_drive
 from caduceus.maintenance.performance.scheduled_tasks import (
@@ -325,4 +339,83 @@ def updates_menu() -> Menu:
         items or (_update_empty_item(failed=listed is None),),
         (("updates.column.current", 18), ("updates.column.latest", 18)),
         name_width=22,
+    )
+
+
+def _project_item(project: Project) -> MenuItem:
+    status = f"node_modules.status.{project.status.value}"
+    return MenuItem(
+        f"node_modules:{project.root}",
+        label=project.name,
+        description_key=f"{status}.description",
+        description_values={"path": str(project.root)},
+        unavailable=project.status not in DELETABLE,
+        cells=(project.size_bytes, project.last_used, status),
+        refreshes_menu=True,
+    )
+
+
+def _delete_item(projects: Sequence[Project]) -> MenuItem:
+    active = any(project.status is ProjectStatus.ACTIVE for project in projects)
+    return MenuItem(
+        "node_modules.delete",
+        action=delete_node_modules(projects),
+        confirm_key="node_modules.confirm.active" if active else "node_modules.confirm",
+        description_values={"count": str(len(projects))},
+    )
+
+
+def node_modules_menu() -> Menu:
+    """Os projetos com node_modules encontrados nos discos fixos, para marcar os que se apagam."""
+    projects = {f"node_modules:{p.root}": p for p in find_projects()}
+    items = tuple(_project_item(project) for project in projects.values())
+    return Menu(
+        "node_modules.title",
+        items or (MenuItem("node_modules.none", description_key="node_modules.none.description"),),
+        (
+            ("node_modules.column.size", 9),
+            ("node_modules.column.last_used", 11),
+            ("node_modules.column.status", 11),
+        ),
+        name_width=21,
+        name_key="node_modules.column.project",
+        cells_are_estimates=False,
+        unavailable_key="blocked.node_modules",
+        batch=lambda marked: _delete_item([projects[item.label_key] for item in marked]),
+    )
+
+
+def _workspace_item(workspace: Workspace) -> MenuItem:
+    return MenuItem(
+        f"workspace:{workspace.storage.name}",
+        label=workspace.project.name,
+        description_key="vscode_workspaces.item.description",
+        description_values={"path": str(workspace.project)},
+        cells=(workspace.size_bytes, workspace.last_used),
+        refreshes_menu=True,
+    )
+
+
+def _delete_workspaces_item(workspaces: Sequence[Workspace]) -> MenuItem:
+    return MenuItem(
+        "vscode_workspaces.delete",
+        action=delete_workspaces(workspaces),
+        confirm_key="vscode_workspaces.confirm",
+        description_values={"count": str(len(workspaces))},
+    )
+
+
+def vscode_workspaces_menu() -> Menu:
+    """O que o VS Code guardou de pastas que já não existem, para marcar o que se apaga."""
+    workspaces = {f"workspace:{w.storage.name}": w for w in find_deleted_workspaces()}
+    items = tuple(_workspace_item(workspace) for workspace in workspaces.values())
+    empty = MenuItem("vscode_workspaces.none", description_key="vscode_workspaces.none.description")
+    return Menu(
+        "vscode_workspaces.title",
+        items or (empty,),
+        (("node_modules.column.size", 9), ("node_modules.column.last_used", 11)),
+        name_width=30,
+        name_key="node_modules.column.project",
+        cells_are_estimates=False,
+        batch=lambda marked: _delete_workspaces_item([workspaces[i.label_key] for i in marked]),
     )

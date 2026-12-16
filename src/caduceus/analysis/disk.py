@@ -10,6 +10,7 @@ disco (`Get-StorageReliabilityCounter`): temperatura, desgaste, e erros.
 
 import os
 import re
+import winreg
 from collections.abc import Sequence
 
 from caduceus.analysis.findings import (
@@ -32,7 +33,6 @@ from caduceus.config import (
 )
 from caduceus.maintenance.actions import Action, Estimator, Outcome, Report, Step
 from caduceus.maintenance.admin import is_admin
-from caduceus.maintenance.free_space.hibernation import is_hibernation_on
 from caduceus.maintenance.performance.optimize_drives import Drive, list_drives
 from caduceus.maintenance.powershell import json_records, run_powershell
 from caduceus.maintenance.system_tool import system_drive
@@ -75,6 +75,7 @@ _HEALTH = {
     "Unhealthy": ("analysis.disk.health.unhealthy", Status.PROBLEM),
 }
 _UNKNOWN_HEALTH = ("analysis.disk.health.unknown", Status.UNCHECKED)
+_POWER_KEY = r"SYSTEM\CurrentControlSet\Control\Power"
 
 
 def free_space_status(percent: int) -> Status:
@@ -263,6 +264,14 @@ def gain_findings(gains: Sequence[tuple[str, int]]) -> list[Finding]:
     ]
 
 
+def _is_hibernation_on() -> bool:
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _POWER_KEY) as key:
+            return bool(winreg.QueryValueEx(key, "HibernateEnabled")[0])
+    except OSError:
+        return False  # sem o valor, o Windows não tem a hibernação ligada
+
+
 def _hibernation_file_size() -> int | None:
     """O tamanho do `hiberfil.sys`, lido da listagem da raiz (o ficheiro está sempre em uso)."""
     try:
@@ -277,7 +286,7 @@ def _hibernation_file_size() -> int | None:
 
 def _hibernation_finding() -> Finding:
     label_key = "analysis.disk.hibernation"
-    if not is_hibernation_on():
+    if not _is_hibernation_on():
         return Finding(label_key, "setting.off")
     size = _hibernation_file_size()
     if size is None:

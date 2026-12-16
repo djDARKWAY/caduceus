@@ -6,6 +6,7 @@ Só desenho: o cabeçalho, o menu atual, o aviso e a linha de teclas de controlo
 
 import shutil
 from collections.abc import Mapping
+from datetime import date
 
 from rich import box
 from rich.console import Console, Group, RenderableType
@@ -35,10 +36,11 @@ from caduceus.config import (
     TABLE_MAX_ROWS,
     WINDOW_LINES,
 )
-from caduceus.controllers.menu_model import MenuItem, item_label, menu_title
+from caduceus.controllers.menu_model import AdminNeed, MenuItem, item_label, menu_title
 from caduceus.controllers.navigation import (
     Navigation,
     Sort,
+    blocked_by_missing_administrator,
     blocked_by_present_administrator,
     blocked_by_safe_mode,
     column_count,
@@ -66,6 +68,14 @@ SORT_HINT_KEY = "hint.sort"
 OUTCOME_HINTS = (("ENTER", "hint.back"),)
 NOTICE_HINTS = (("BACKSPACE", "hint.back"),)
 CONFIRM_HINTS = (("ENTER", "hint.confirm"), ("BACKSPACE", "hint.cancel"))
+BATCH_HINTS = (
+    ("↑", "hint.up"),
+    ("↓", "hint.down"),
+    ("SPACE", "hint.mark"),
+    ("A", "hint.mark_all"),
+    ("ENTER", "hint.delete"),
+    ("BACKSPACE", "hint.back"),
+)
 
 NOT_COUNTED = "—"
 RUN_ALL_MARK = "►"
@@ -137,6 +147,14 @@ def _column_width(title: str, width: int) -> int:
     return max(width, len(title) + _SORT_MARK_WIDTH)
 
 
+def _row_style(item: MenuItem, selected: bool, blocked: bool) -> str:
+    if selected:
+        return SELECTED_STYLE
+    if blocked:
+        return "dim"
+    return WARNING if item.admin is AdminNeed.ALL else ""
+
+
 def _is_on(item: MenuItem, settings: Settings) -> bool | None:
     if item.setting is not None:
         return bool(getattr(settings, item.setting))
@@ -146,7 +164,7 @@ def _is_on(item: MenuItem, settings: Settings) -> bool | None:
 def _render_option(
     texts: Texts, item: MenuItem, is_selected: bool, settings: Settings, blocked: bool = False
 ) -> Text:
-    style = "dim" if blocked else (SELECTED_STYLE if is_selected else "")
+    style = "dim" if blocked else _row_style(item, is_selected, blocked)
     if not (blocked or is_selected) and item.choice is not None and not item.choice[1]:
         style = DANGER  # a escolha «desligado» (OFF) a vermelho
     option = Text(f" {item_label(texts, item)} ", style=style)
@@ -204,6 +222,24 @@ def format_estimate(estimate: int | None) -> str:
     return f"~{format_size(estimate)}" if estimate else format_size(0)
 
 
+def _duration(texts: Texts, navigation: Navigation, batch: MenuItem) -> str:
+    seconds = sum(
+        other.seconds
+        for other in navigation.menu.items
+        if not is_blocked(navigation, other) and not skipped_in_batch(batch, other)
+    )
+    if not seconds:
+        return ""
+    minutes, rest = divmod(seconds, 60)
+    if not minutes:
+        key = "table.duration.seconds"
+    elif not rest:
+        key = "table.duration.minutes"
+    else:
+        key = "table.duration"
+    return "  " + texts[key].format(minutes=minutes, seconds=rest)
+
+
 def _render_estimates_table(texts: Texts, navigation: Navigation) -> RenderableType:
     table = Table(
         box=box.SIMPLE_HEAD,
@@ -237,21 +273,23 @@ def _render_estimates_table(texts: Texts, navigation: Navigation) -> RenderableT
             )
             if position == pinned.start and scrolling:
                 table.add_section()
-            table.add_row(
-                _pinned_title(texts, item), format_estimate(total), style=_pinned_style(selected)
-            )
+            title = _pinned_title(texts, item)
+            title.append(_duration(texts, navigation, item))
+            table.add_row(title, format_estimate(total), style=_pinned_style(selected))
             continue
         blocked = is_blocked(navigation, item)
         estimate = navigation.estimates.get(item.label_key)
         table.add_row(
             Text(f" {item_label(texts, item)}"),
             format_estimate(estimate),
-            style=SELECTED_STYLE if selected else ("dim" if blocked else ""),
+            style=_row_style(item, selected, blocked),
         )
     return table
 
 
-def _cell_text(texts: Texts, cell: int | str | None, estimated: bool) -> str:
+def _cell_text(texts: Texts, cell: int | str | date | None, estimated: bool) -> str:
+    if isinstance(cell, date):
+        return f"{cell.day} {cell:%b %Y}"
     if isinstance(cell, str):
         return texts.get(
             cell, cell
@@ -322,6 +360,24 @@ def _add_cells_columns(table: Table, texts: Texts, navigation: Navigation) -> No
         )
 
 
+def _row_label(texts: Texts, navigation: Navigation, item: MenuItem) -> Text:
+    label = item_label(texts, item)
+    if navigation.menu.batch is None or not item.cells:
+        return Text(f" {label}")
+    if is_blocked(navigation, item):
+        return Text(f"     {label}")
+    mark = "x" if item.label_key in navigation.marked else " "
+    return Text(f" [{mark}] {label}")
+
+
+def _marked_summary(texts: Texts, navigation: Navigation) -> str:
+    marked = [i for i in navigation.menu.items if i.label_key in navigation.marked]
+    if not marked:
+        return ""
+    size = sum(i.cells[0] for i in marked if isinstance(i.cells[0], int))
+    return "  " + texts["table.marked"].format(count=len(marked), size=format_size(size))
+
+
 def _render_cells_table(texts: Texts, navigation: Navigation) -> RenderableType:
     """Os menus cujas opções têm colunas (os programas de arranque): nome, estado (se as opções o
     tiverem) e as células."""
@@ -350,16 +406,20 @@ def _render_cells_table(texts: Texts, navigation: Navigation) -> RenderableType:
             continue
         blocked = is_blocked(navigation, item)
         table.add_row(
-            Text(f" {item_label(texts, item)}"),
+            _row_label(texts, navigation, item),
             *state,
             *cells,
-            style=SELECTED_STYLE if selected else ("dim" if blocked else ""),
+            style=_row_style(item, selected, blocked),
         )
     found = sum(
-        (item.action is not None or item.submenu is not None) and not item.runs_all
-        for item in menu.items
+        (item.action is not None or item.submenu is not None or menu.batch is not None)
+        and bool(item.cells)
+        and not item.runs_all
+        for item in (menu.items[index] for index in order)
     )
-    return Group(_menu_title(texts, navigation, found), table)
+    title = _menu_title(texts, navigation, found)
+    title.append(_marked_summary(texts, navigation), style="bold")
+    return Group(title, table)
 
 
 def _is_unavailable(_navigation: Navigation, item: MenuItem) -> bool:
@@ -375,9 +435,13 @@ def _menu_title(texts: Texts, navigation: Navigation, count: int | None = None) 
         texts[key]
         for key, blocked in (
             ("blocked.safe_mode", blocked_by_safe_mode),
-            ("blocked.unavailable", _is_unavailable),
+            (navigation.menu.unavailable_key, _is_unavailable),
         )
-        if any(blocked(navigation, item) for item in items)
+        if any(
+            blocked(navigation, item)
+            for item in items
+            if not blocked_by_missing_administrator(navigation, item)
+        )
     ]
     if reasons:
         text.append("  " + " · ".join(reasons), style=DETAIL_STYLE)
@@ -393,8 +457,10 @@ def _render_options(texts: Texts, navigation: Navigation) -> tuple[RenderableTyp
         return Group(title, _render_estimates_table(texts, navigation)), _TABLE_HEADER_LINES
     options = [title]
     for position, item in enumerate(navigation.menu.items):
-        if blocked_by_present_administrator(navigation, item):
-            continue  # reabrir como administrador não aparece a quem já o é
+        if blocked_by_present_administrator(navigation, item) or blocked_by_missing_administrator(
+            navigation, item
+        ):
+            continue
         if item.quits:
             options.append(Text(""))
         is_selected = position == navigation.index
@@ -639,18 +705,28 @@ def _fit_in_panel(warning: list[RenderableType], lines: list[Text]) -> list[Rend
 def _render_confirmation(
     texts: Texts, navigation: Navigation, item: MenuItem, confirm_key: str
 ) -> RenderableType:
-    warning: list[RenderableType] = [Text(texts[confirm_key], style="bold")]
+    warning: list[RenderableType] = [
+        Text(texts[confirm_key].format(**item.description_values), style="bold")
+    ]
     skipped = [
         Text(f"  {BULLET} {item_label(texts, other)}", style=WARNING)
         for other in navigation.menu.items
         if item.runs_all
         and other.action is not None
         and is_blocked(navigation, other)
+        and not blocked_by_missing_administrator(navigation, other)
         and not skipped_in_batch(item, other)
     ]
     if skipped:
         warning += [Text(""), Text(texts["confirm.skipped"], style=WARNING)]
         warning += _fit_in_panel(warning, skipped)
+    if navigation.menu.batch is not None:
+        paths = [
+            Text(f"  {BULLET} {other.description_values['path']}")
+            for other in navigation.menu.items
+            if other.label_key in navigation.marked
+        ]
+        warning += [Text(""), *_fit_in_panel([*warning, Text("")], paths)]
     panel = Panel(
         Group(*warning),
         title=Text(f" {texts['confirm.title']} ", style=f"bold {ACCENT}"),
@@ -666,6 +742,8 @@ def _render_confirmation(
 def _menu_hints(navigation: Navigation) -> tuple[tuple[str, str], ...]:
     """As teclas do menu; as tabelas juntam as das colunas (1 a N), que só nelas funcionam."""
     columns = column_count(navigation.menu)
+    if navigation.menu.batch is not None:
+        return (*BATCH_HINTS, (f"1-{columns}", SORT_HINT_KEY))
     return (*HINTS, (f"1-{columns}", SORT_HINT_KEY)) if columns else HINTS
 
 
@@ -689,17 +767,17 @@ def _frame(
 def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
     if navigation.notice is not None:
         return _frame(texts, navigation, _render_notice(texts, navigation.notice), NOTICE_HINTS)
-    confirm_key = navigation.item.confirm_key
+    confirm_key = navigation.chosen.confirm_key
     if navigation.confirming and confirm_key is not None:
         return _frame(
             texts,
             navigation,
-            _render_confirmation(texts, navigation, navigation.item, confirm_key),
+            _render_confirmation(texts, navigation, navigation.chosen, confirm_key),
             CONFIRM_HINTS,
         )
     outcome = navigation.outcome
     if outcome is not None:
-        title = item_label(texts, navigation.item)
+        title = item_label(texts, navigation.chosen)
         body = (
             _render_analysis(texts, title, outcome.analysis)
             if outcome.analysis is not None
@@ -714,7 +792,7 @@ def render_progress(texts: Texts, navigation: Navigation, step: Step) -> Rendera
     title = (
         menu_title(texts, navigation.menu)
         if navigation.estimating
-        else item_label(texts, navigation.item)
+        else item_label(texts, navigation.chosen)
     )
     body = _render_progress(texts, title, step)
     return Group(_render_header(texts, navigation.administrator), body)

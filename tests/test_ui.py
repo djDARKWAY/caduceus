@@ -9,7 +9,7 @@ from caduceus.analysis.findings import Analysis, Finding, Status, as_children, g
 from caduceus.config import SELECTED_STYLE, WINDOW_LINES
 from caduceus.controllers import tables
 from caduceus.controllers.keys import Key
-from caduceus.controllers.menu_model import Menu, MenuItem, item_label
+from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, item_label
 from caduceus.controllers.menus import (
     ANALYSIS_CHECKS_MENU,
     ANALYSIS_MENU,
@@ -29,7 +29,7 @@ from caduceus.maintenance.performance.startup_programs import StartupEntry, Star
 from caduceus.settings import Settings
 from caduceus.ui import render
 from caduceus.ui.i18n import load_texts
-from caduceus.ui.palette import ACCENT
+from caduceus.ui.palette import ACCENT, WARNING
 from caduceus.ui.render import format_estimate, format_size
 
 
@@ -338,3 +338,14 @@ def test_an_area_with_shortcuts_shows_their_keys_in_the_controls_and_the_others_
 
     assert controls(programs) == "ENTER Back   U Updates   I Installed programs"
     assert controls(memory) == "ENTER Back"
+
+
+@pytest.mark.parametrize(
+    ("need", "expected"), [(AdminNeed.ALL, WARNING), (AdminNeed.SOME, ""), (None, "")]
+)
+def test_only_the_options_that_fully_need_administrator_are_highlighted(
+    need: AdminNeed | None, expected: str
+) -> None:
+    item = MenuItem("option", admin=need)
+
+    assert render._render_option(load_texts("en"), item, False, Settings()).style == expected

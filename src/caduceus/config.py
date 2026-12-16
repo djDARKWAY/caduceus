@@ -42,6 +42,7 @@ SETTINGS_FILE   = "settings.json"  # ficheiro das definições guardadas
 # ==============================================================================
 CLEANUP_MIN_AGE_HOURS = 1   # idade mínima dos ficheiros removidos pelo motor de limpeza
 LOG_MIN_AGE_HOURS     = 24  # registos de diagnóstico do Windows
+NODE_MODULES_IDLE_DAYS = 90 # sem alterações há tantos dias, o projeto conta como parado
 
 # ==============================================================================
 # 6. STARTUP
@@ -55,6 +56,7 @@ STARTUP_HIGH_IMPACT_MB    = 300  # a partir desta memória em uso, o impacto é 
 POWERSHELL_TIMEOUT_SECONDS = 60   # tempo máximo de uma consulta ao PowerShell
 WINGET_TIMEOUT_SECONDS     = 120  # tempo máximo da lista de atualizações do winget
 WINGET_CACHE_SECONDS       = 120  # durante quanto tempo se reaproveita a última lista do winget
+GIT_TIMEOUT_SECONDS        = 15   # tempo máximo de uma consulta ao git
 EXPLORER_EXE              = "explorer.exe"  # executável da shell, dentro de %WINDIR%
 
 # ==============================================================================

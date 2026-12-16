@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.free_space import (
     app_caches,
     developer_caches,
@@ -63,6 +64,8 @@ def only_dart(monkeypatch: pytest.MonkeyPatch) -> None:
         loc for loc in developer_caches.LOCATIONS if loc.label_key == "category.dart_cache"
     )
     monkeypatch.setattr(developer_caches, "LOCATIONS", dart)
+    monkeypatch.setattr(developer_caches, "clean_old_extensions", lambda _: Outcome(0, 0))
+    monkeypatch.setattr(developer_caches, "estimate_old_extensions", lambda: 0)
 
 
 @pytest.mark.usefixtures("only_dart")

@@ -32,7 +32,7 @@ _empty_bin.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.DWORD]
 _empty_bin.restype = ctypes.HRESULT
 
 
-def _fixed_drives() -> list[str]:
+def fixed_drives() -> list[str]:
     kernel32 = ctypes.windll.kernel32
     mask = kernel32.GetLogicalDrives()
     roots = [
@@ -53,7 +53,7 @@ def _empty(drive: str) -> None:
 
 def estimate_recycle_bin() -> int:
     total = 0
-    for drive in _fixed_drives():
+    for drive in fixed_drives():
         try:
             total += _query(drive)[1]
         except OSError:
@@ -62,7 +62,7 @@ def estimate_recycle_bin() -> int:
 
 
 def empty_recycle_bin(report: Report) -> Outcome:
-    drives = _fixed_drives()
+    drives = fixed_drives()
     items = 0
     bytes_freed = 0
     failures: list[str] = []
