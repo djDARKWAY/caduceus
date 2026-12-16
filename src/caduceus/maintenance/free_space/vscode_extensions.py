@@ -13,6 +13,7 @@ from pathlib import Path
 
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.free_space.cleaner import folder_size
+from caduceus.maintenance.log import record_deleted
 
 _LOADABLE = (".exe", ".dll", ".node")
 
@@ -86,6 +87,7 @@ def clean_old_extensions(report: Report) -> Outcome:
             failures.append(str(path))
             freed += size - folder_size(path)
         else:
+            record_deleted(path, size)
             removed += 1
             freed += size
     rows = (Row("category.vscode_old_extensions", removed, freed),) if versions else ()

@@ -7,6 +7,7 @@ ação. A barra de progresso é a da sequência inteira, e cada ação preenche 
 
 from collections.abc import Sequence
 from dataclasses import replace
+from time import monotonic
 
 from caduceus.maintenance.actions import Action, Outcome, Report, Row, Step
 
@@ -30,10 +31,14 @@ def run_all(stages: Sequence[tuple[str, bool, Action]]) -> Action:
     """Cada etapa é (chave do nome, exige administrador, ação)."""
 
     def run(report: Report) -> Outcome:
-        outcomes = [
-            (label_key, needs_admin, action(_within_stage(report, index, len(stages))))
-            for index, (label_key, needs_admin, action) in enumerate(stages)
-        ]
+        outcomes: list[tuple[str, bool, Outcome]] = []
+        durations: list[tuple[str, float]] = []
+        for index, (label_key, needs_admin, action) in enumerate(stages):
+            started = monotonic()
+            outcome = action(_within_stage(report, index, len(stages)))
+            if outcome.notice is None and not outcome.admin_required:
+                durations.append((label_key, monotonic() - started))
+            outcomes.append((label_key, needs_admin, outcome))
         return Outcome(
             items=sum(outcome.items for _, _, outcome in outcomes),
             bytes_freed=sum(outcome.bytes_freed for _, _, outcome in outcomes),
@@ -42,6 +47,7 @@ def run_all(stages: Sequence[tuple[str, bool, Action]]) -> Action:
                 place for _, _, outcome in outcomes for place in outcome.admin_required
             ),
             rows=tuple(_summary(*stage) for stage in outcomes),
+            durations=tuple(durations),
         )
 
     return run

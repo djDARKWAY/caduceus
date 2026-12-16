@@ -20,6 +20,7 @@ from rich.live import Live
 
 from caduceus.config import PROGRESS_REFRESH_SECONDS
 from caduceus.controllers.keys import Key, discard_pending_keys, read_key
+from caduceus.controllers.menu_model import MenuItem, item_label
 from caduceus.controllers.navigation import (
     SETTINGS_NOT_SAVED_NOTICE,
     Navigation,
@@ -28,8 +29,10 @@ from caduceus.controllers.navigation import (
     loads_menu,
     press,
 )
-from caduceus.maintenance.actions import Step
+from caduceus.maintenance.actions import Action, Outcome, Step
 from caduceus.maintenance.admin import is_admin
+from caduceus.maintenance.free_space.durations import load_durations, save_durations
+from caduceus.maintenance.log import logged, open_logs
 from caduceus.settings import load_settings, save_settings
 from caduceus.ui.i18n import Texts
 from caduceus.ui.render import open_display, show, show_progress
@@ -54,9 +57,25 @@ def _press(display: Live, texts: Texts, navigation: Navigation, key: Key) -> Nav
         return press(navigation, key)
 
 
+def _with_log(texts: Texts, item: MenuItem, action: Action) -> Action:
+    # As análises não mudam nada no PC, e abrir o registo não é algo a registar
+    if item.label_key.startswith("analysis.") or action is open_logs:
+        return action
+    return logged(item_label(texts, item), action)
+
+
+def _measured(item: MenuItem, outcome: Outcome, seconds: float) -> dict[str, float]:
+    if item.runs_all:
+        return dict(outcome.durations)
+    if not item.seconds or outcome.notice is not None or outcome.admin_required:
+        return {}
+    return {item.label_key: seconds}
+
+
 def _run_action(display: Live, texts: Texts, navigation: Navigation) -> Navigation:
     if navigation.running is None:
         return navigation
+    item = navigation.chosen
     last_shown = 0.0
 
     def report(step: Step) -> None:
@@ -68,7 +87,12 @@ def _run_action(display: Live, texts: Texts, navigation: Navigation) -> Navigati
 
     with _no_controls():
         show_progress(display, texts, navigation, Step("action.step", 0, 0))
-        outcome = navigation.running(report)
+        started = time.monotonic()
+        outcome = _with_log(texts, item, navigation.running)(report)
+        measured = _measured(item, outcome, time.monotonic() - started)
+    if measured:
+        save_durations(measured)
+        navigation = replace(navigation, durations=load_durations())
     return complete(navigation, outcome)
 
 
@@ -91,7 +115,12 @@ def _run_estimates(display: Live, texts: Texts, navigation: Navigation) -> Navig
 
 def run(console: Console, texts: Texts) -> bool:
     """Corre a aplicação até sair e diz se a consola também deve fechar."""
-    navigation = Navigation(settings=load_settings(), administrator=is_admin(), texts=texts)
+    navigation = Navigation(
+        settings=load_settings(),
+        administrator=is_admin(),
+        texts=texts,
+        durations=load_durations(),
+    )
     with open_display(console, texts, navigation) as display:
         while not navigation.finished:
             updated = _press(display, texts, navigation, read_key())

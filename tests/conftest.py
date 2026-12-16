@@ -1,8 +1,21 @@
 import uuid
 import winreg
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
+
+from caduceus.maintenance import log
+from caduceus.maintenance.free_space import durations
+
+
+@pytest.fixture(autouse=True)
+def _keep_the_real_log_and_durations_untouched(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder: Path = tmp_path_factory.mktemp("app-data")
+    monkeypatch.setattr(log, "logs_folder", lambda: folder / "logs")
+    monkeypatch.setattr(durations, "_path", lambda: folder / "durations.json")
 
 
 def _delete_tree(path: str) -> None:

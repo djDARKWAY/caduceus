@@ -20,6 +20,7 @@ from urllib.parse import unquote, urlparse
 from caduceus.maintenance.actions import Action, Outcome, Report, Row, Step
 from caduceus.maintenance.free_space.cleaner import folder_size
 from caduceus.maintenance.free_space.recycle_bin import fixed_drives
+from caduceus.maintenance.log import record_deleted
 
 _LOCAL_PATH = re.compile(r"^/([a-zA-Z]:/.+)")
 
@@ -85,6 +86,7 @@ def _delete_workspace(workspace: Workspace) -> tuple[Row, list[str]]:
     shutil.rmtree(f"\\\\?\\{aside}", ignore_errors=True)
     if aside.exists():
         return Row("category.vscode_workspace", 0, size - folder_size(aside), values), [str(aside)]
+    record_deleted(f"{workspace.storage}  (VS Code data for {workspace.project})", size)
     return Row("category.vscode_workspace", 1, size, values), []
 
 

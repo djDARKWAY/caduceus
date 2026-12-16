@@ -21,6 +21,7 @@ from pathlib import Path
 from caduceus.config import CLEANUP_MIN_AGE_HOURS
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.admin import is_admin
+from caduceus.maintenance.log import record_deleted
 
 _SECONDS_PER_HOUR = 3600
 
@@ -255,7 +256,10 @@ def clean_locations(locations: Sequence[Location], report: Report) -> Outcome:
 
     for done, (entry, cutoff, label_key) in enumerate(work):
         report(Step("cleanup.cleaning.step", done, len(work), {"path": str(entry)}))
-        totals[label_key] += _remove(entry, cutoff)
+        removed = _remove(entry, cutoff)
+        if removed.items:
+            record_deleted(entry, removed.bytes_freed)
+        totals[label_key] += removed
     return _outcome(totals, admin_categories, tuple(failures), tuple(admin_required))
 
 

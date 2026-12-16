@@ -82,7 +82,9 @@ def test_backspace_on_the_main_menu_changes_nothing() -> None:
 
 
 def test_option_without_a_screen_shows_a_notice_that_only_backspace_closes() -> None:
-    navigation = press_all(Key.ENTER, Key.DOWN, Key.ENTER)  # a análise rápida, ainda por fazer
+    navigation = press_all(
+        Key.ENTER, Key.DOWN, Key.DOWN, Key.ENTER
+    )  # a análise total, ainda por fazer
     assert navigation.notice
     assert press(navigation, Key.BACK).notice is None
     for key in (Key.OTHER, Key.ENTER, Key.UP, Key.DOWN):

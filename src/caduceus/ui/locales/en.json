@@ -9,7 +9,7 @@
   "analysis.one_by_one.description": "Checks one area of your PC at a time and shows its full report: what was checked, the result and its state, why it asks for attention and what you can do about it. Nothing is changed.\n• States · OK, ATTENTION, PROBLEM or NOT CHECKED\n• [ADMIN] · checks that need administrator rights",
   "analysis.one_by_one.title": "ONE BY ONE",
   "analysis.quick": "Quick analysis",
-  "analysis.quick.description": "Runs the quick checks of every area and shows a one-line summary per area. Coming soon.",
+  "analysis.quick.description": "Checks your whole PC in a few seconds and shows one line per area, with its state and the most serious thing found. Nothing is changed. It leaves out what is slow: app updates, Windows updates and the slower cleanups.\n• Full report of an area · open it in One by one",
   "analysis.full": "Full analysis",
   "analysis.full.description": "Runs every check of every area, including the slow ones, and shows the report of each. It asks for confirmation first. Coming soon.",
   "analysis.status.ok": "OK",
@@ -520,5 +520,11 @@
   "vscode_workspaces.none": "Nothing to clean",
   "vscode_workspaces.none.description": "VS Code has nothing saved for folders that no longer exist.",
   "vscode_workspaces.item.description": "This folder no longer exists, but VS Code still keeps its chat history, open tabs and other state. If you only moved or renamed it, leave it unselected.\n• Folder · {path}",
-  "vscode_workspaces.confirm": "This permanently deletes what VS Code saved for the folders below, {count} selected: chat history, open tabs and other state. If you only moved or renamed one of them, go back and unselect it."
+  "vscode_workspaces.confirm": "This permanently deletes what VS Code saved for the folders below, {count} selected: chat history, open tabs and other state. If you only moved or renamed one of them, go back and unselect it.",
+  "analysis.quick.step": "Checking your PC",
+  "analysis.quick.ok": "All good",
+  "analysis.quick.suggestion": "Open One by one for the full report of an area.",
+  "settings.logs": "Action log",
+  "settings.logs.description": "Opens the folder with the log of what Caduceus did: each action, when it ran and every path it deleted. One text file per month, kept only on this PC.",
+  "notice.logs_not_opened": "Windows could not open the log folder."
 }

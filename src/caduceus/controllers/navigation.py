@@ -57,6 +57,7 @@ class Navigation:
     sort: Sort | None = None  # a coluna ordenada do menu aberto, se houver
     parent_sorts: tuple[Sort | None, ...] = ()  # a ordenação de cada menu por onde se entrou
     marked: frozenset[str] = frozenset()  # chaves das linhas marcadas, nos menus com `batch`
+    durations: Mapping[str, int] = field(default_factory=dict)  # segundos medidos de cada limpeza
 
     @property
     def estimating(self) -> bool:

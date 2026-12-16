@@ -225,8 +225,9 @@ def format_estimate(estimate: int | None) -> str:
 
 def _duration(texts: Texts, navigation: Navigation, batch: MenuItem) -> str:
     seconds = sum(
-        other.seconds
+        navigation.durations.get(other.label_key, other.seconds)
         for other in navigation.menu.items
+        if other.seconds
         if not is_blocked(navigation, other) and not skipped_in_batch(batch, other)
     )
     if not seconds:

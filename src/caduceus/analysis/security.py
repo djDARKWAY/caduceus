@@ -208,7 +208,7 @@ def uptime_finding(days: int) -> Finding:
 
 
 def security_suggestions(
-    protection: list[Finding], updates: Finding, restart: list[Finding]
+    protection: list[Finding], updates: list[Finding], restart: list[Finding]
 ) -> tuple[str, ...]:
     suggestions: list[str] = []
     if any(finding.status is Status.PROBLEM for finding in protection):
@@ -219,7 +219,7 @@ def security_suggestions(
     ):
         if any(f.label_key == label_key and f.needs_action for f in protection):
             suggestions.append(suggestion)
-    if updates.status is Status.ATTENTION:
+    if needs_attention(updates):
         suggestions.append("analysis.security.suggestion.updates")
     if needs_attention(restart):
         suggestions.append("analysis.security.suggestion.restart")
@@ -227,6 +227,15 @@ def security_suggestions(
 
 
 def analyze_security(report: Report) -> Outcome:
+    return _analyze(report, search_updates=True)
+
+
+def analyze_security_quick(report: Report) -> Outcome:
+    """Sem a pesquisa de atualizações, que pergunta ao Windows Update e pode demorar um minuto."""
+    return _analyze(report, search_updates=False)
+
+
+def _analyze(report: Report, search_updates: bool) -> Outcome:
     report(Step("analysis.security.step", 0, 0))
     administrator = is_admin()
     protection = [
@@ -238,12 +247,14 @@ def analyze_security(report: Report) -> Outcome:
         secure_boot_finding(_registry_number(_SECURE_BOOT_KEY, "UEFISecureBootEnabled")),
         tpm_finding(run_powershell(_TPM_SCRIPT) if administrator else None, administrator),
     ]
-    report(Step("analysis.security.updates.step", 0, 0))
-    updates = updates_finding(run_powershell(_UPDATES_SCRIPT))
+    updates: list[Finding] = []
+    if search_updates:
+        report(Step("analysis.security.updates.step", 0, 0))
+        updates = [updates_finding(run_powershell(_UPDATES_SCRIPT))]
     restart = [
         restart_finding(_restart_pending()),
         uptime_finding(int(_tick_count()) // _MILLISECONDS_PER_DAY),
     ]
-    findings = grouped(protection, platform, [updates, *restart])
+    findings = grouped(protection, platform, [*updates, *restart])
     suggestions = security_suggestions([*protection, *platform], updates, restart)
     return Outcome(0, 0, analysis=Analysis(findings, suggestions))

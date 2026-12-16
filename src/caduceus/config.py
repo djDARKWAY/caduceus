@@ -36,12 +36,15 @@ WINDOW_LINES   = 34         # altura fixa da janela da consola, em linhas
 # ==============================================================================
 SETTINGS_FOLDER = "Caduceus"       # pasta, dentro de %LOCALAPPDATA%, onde ficam as definições
 SETTINGS_FILE   = "settings.json"  # ficheiro das definições guardadas
+LOGS_FOLDER     = "logs"           # pasta, ao lado das definições, do registo de ações
+DURATIONS_FILE  = "durations.json" # ficheiro com o tempo que as limpezas demoraram
 
 # ==============================================================================
 # 5. CLEANUP
 # ==============================================================================
 CLEANUP_MIN_AGE_HOURS = 1   # idade mínima dos ficheiros removidos pelo motor de limpeza
 LOG_MIN_AGE_HOURS     = 24  # registos de diagnóstico do Windows
+DURATION_SAMPLES       = 5  # execuções de cada limpeza de que se guarda a duração
 NODE_MODULES_IDLE_DAYS = 90 # sem alterações há tantos dias, o projeto conta como parado
 
 # ==============================================================================

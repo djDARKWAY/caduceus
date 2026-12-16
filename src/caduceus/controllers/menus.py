@@ -11,7 +11,8 @@ from caduceus.analysis.disk import analyze_disk
 from caduceus.analysis.hardware import analyze_hardware
 from caduceus.analysis.memory import analyze_memory
 from caduceus.analysis.programs import analyze_programs
-from caduceus.analysis.security import analyze_security
+from caduceus.analysis.quick import analyze_quick
+from caduceus.analysis.security import analyze_security, analyze_security_quick
 from caduceus.analysis.stability import analyze_stability
 from caduceus.analysis.startup import analyze_startup
 from caduceus.analysis.system import analyze_system
@@ -54,6 +55,7 @@ from caduceus.maintenance.free_space.temp_and_logs import (
     clean_temp_and_logs,
     estimate_temp_and_logs,
 )
+from caduceus.maintenance.log import open_logs
 from caduceus.maintenance.performance.free_standby import free_standby_memory
 from caduceus.maintenance.performance.power_plan import (
     active_plan,
@@ -302,6 +304,12 @@ SETTINGS_MENU = Menu(
             setting="safe_mode",
         ),
         MenuItem(
+            "settings.logs",
+            action=open_logs,
+            description_key="settings.logs.description",
+            instant=True,
+        ),
+        MenuItem(
             "menu.restart_admin",
             action=restart_as_administrator,
             description_key="menu.restart_admin.description",
@@ -314,6 +322,23 @@ SETTINGS_MENU = Menu(
 # As estimativas das limpezas, pela ordem do menu, que a análise do disco soma sem limpar nada
 _CLEANUP_ESTIMATES = tuple(
     (item.label_key, item.estimate) for item in CLEANUP_MENU.items if item.estimate is not None
+)
+
+# As áreas da análise rápida: sem os programas (o winget demora) e sem o que é lento em cada uma
+_QUICK_ESTIMATES = tuple(
+    (item.label_key, item.estimate)
+    for item in CLEANUP_MENU.items
+    if item.estimate is not None and not item.slow and not item.risky
+)
+_QUICK_AREAS = (
+    ("analysis.disk", analyze_disk(_QUICK_ESTIMATES)),
+    ("analysis.startup", analyze_startup),
+    ("analysis.memory", analyze_memory),
+    ("analysis.security", analyze_security_quick),
+    ("analysis.stability", analyze_stability),
+    ("analysis.devices", analyze_devices),
+    ("analysis.system", analyze_system),
+    ("analysis.hardware", analyze_hardware),
 )
 
 ANALYSIS_CHECKS_MENU = Menu(
@@ -412,7 +437,12 @@ ANALYSIS_MENU = Menu(
             ANALYSIS_CHECKS_MENU,
             description_key="analysis.one_by_one.description",
         ),
-        MenuItem("analysis.quick", description_key="analysis.quick.description"),
+        MenuItem(
+            "analysis.quick",
+            action=analyze_quick(_QUICK_AREAS),
+            description_key="analysis.quick.description",
+            admin=AdminNeed.SOME,
+        ),
         MenuItem("analysis.full", description_key="analysis.full.description"),
     ),
 )

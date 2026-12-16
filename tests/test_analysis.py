@@ -272,16 +272,16 @@ def test_a_pending_restart_or_a_week_without_restarting_asks_for_a_restart() -> 
     assert restart_finding(True).status is Status.ATTENTION
     assert uptime_finding(6).status is Status.OK
     assert uptime_finding(7).status is Status.ATTENTION
-    assert security_suggestions(protection, no_updates, [uptime_finding(9)]) == (
+    assert security_suggestions(protection, [no_updates], [uptime_finding(9)]) == (
         "analysis.security.suggestion.restart",
     )
-    assert security_suggestions(protection, no_updates, [restart_finding(False)]) == ()
+    assert security_suggestions(protection, [no_updates], [restart_finding(False)]) == ()
 
 
 def test_security_suggests_turning_on_the_protection_when_it_is_a_problem() -> None:
     off = firewall_findings(records({"Name": "Public", "Enabled": "False"}))
 
-    assert security_suggestions(off, updates_finding("2"), []) == (
+    assert security_suggestions(off, [updates_finding("2")], []) == (
         "analysis.security.suggestion.protection",
         "analysis.security.suggestion.updates",
     )
@@ -482,7 +482,7 @@ def test_the_tpm_needs_administrator_and_is_checked_by_whether_it_is_present_and
 def test_security_suggests_turning_on_secure_boot_and_the_tpm_in_the_bios() -> None:
     protection = [secure_boot_finding(0), tpm_finding(records({"Present": False}), True)]
 
-    assert security_suggestions(protection, updates_finding("0"), []) == (
+    assert security_suggestions(protection, [updates_finding("0")], []) == (
         "analysis.security.suggestion.secure_boot",
         "analysis.security.suggestion.tpm",
     )
