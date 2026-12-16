@@ -279,7 +279,7 @@ def test_old_setup_cleanup_leaves_files_if_setup_is_running_or_administrator_is_
     assert outcome.failures == ((str(setup.parent),) if administrator else ())
 
 
-def test_recent_history_counts_shortcuts_jump_lists_and_run_commands_separately(
+def test_recent_history_counts_shortcuts_and_run_commands_separately(
     tmp_path: Path, test_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))
@@ -301,7 +301,7 @@ def test_recent_history_counts_shortcuts_jump_lists_and_run_commands_separately(
 
         assert winreg.QueryInfoKey(key)[1] == 1
         assert winreg.QueryValueEx(key, "Unrelated")[0] == "kept"
-    assert outcome.items == 4 and not outcome.failures
-    assert [row.items for row in outcome.rows] == [1, 1, 2]
-    assert not any(file.exists() for file in (shortcut, automatic))
-    assert all(file.exists() for file in (custom, pinned, desktop_ini))
+    assert outcome.items == 3 and not outcome.failures
+    assert [row.items for row in outcome.rows] == [1, 2]
+    assert not shortcut.exists()
+    assert all(file.exists() for file in (automatic, custom, pinned, desktop_ini))

@@ -11,6 +11,9 @@ nos projetos, nos `node_modules` nem na pasta `.nuget\packages`. O que nÃ£o estÃ
 ignorado.
 """
 
+import os
+from pathlib import Path
+
 from caduceus.maintenance.actions import Outcome, Report
 from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
 
@@ -30,7 +33,7 @@ LOCATIONS = (
     Location(r"%USERPROFILE%\.cargo\registry\cache", "category.cargo_cache"),
     Location(r"%USERPROFILE%\.cargo\registry\src", "category.cargo_cache"),
     Location(r"%LOCALAPPDATA%\uv\cache", "category.uv_cache"),
-    Location(r"%LOCALAPPDATA%\pypoetry\Cache", "category.poetry_cache"),
+    Location(r"%LOCALAPPDATA%\pypoetry\Cache", "category.poetry_cache", keep=("virtualenvs",)),
     Location(r"%LOCALAPPDATA%\go-build", "category.go_cache"),
     Location(r"%USERPROFILE%\go\pkg\mod\cache\download", "category.go_cache"),
     Location(r"%LOCALAPPDATA%\Pub\Cache", "category.dart_cache"),
@@ -50,9 +53,25 @@ LOCATIONS = (
 )
 
 
+def _has_global_dart_tools() -> bool:
+    tools = Path(os.path.expandvars(r"%LOCALAPPDATA%\Pub\Cache\global_packages"))
+    try:
+        return any(tools.iterdir())
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True  # sem conseguir ver, a cache fica
+
+
+def _locations() -> tuple[Location, ...]:
+    if not _has_global_dart_tools():
+        return LOCATIONS
+    return tuple(loc for loc in LOCATIONS if loc.label_key != "category.dart_cache")
+
+
 def clean_developer_caches(report: Report) -> Outcome:
-    return clean_locations(LOCATIONS, report)
+    return clean_locations(_locations(), report)
 
 
 def estimate_developer_caches() -> int:
-    return estimate_locations(LOCATIONS)
+    return estimate_locations(_locations())

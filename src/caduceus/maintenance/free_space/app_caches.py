@@ -78,7 +78,8 @@ LOCATIONS = (
 
 
 def _close_running_apps(report: Report) -> None:
-    command = ["/F", "/T"] + [argument for name in _APP_PROCESSES for argument in ("/IM", name)]
+    # Sem /T, que fecharia também o que as aplicações abriram, como um editor
+    command = ["/F"] + [argument for name in _APP_PROCESSES for argument in ("/IM", name)]
     try:
         closed_any = run_system_tool("taskkill.exe", command, report, "cleanup.closing_apps.step")
     except OSError:

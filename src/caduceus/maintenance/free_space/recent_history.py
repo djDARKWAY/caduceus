@@ -1,10 +1,10 @@
 """
 Limpar o histórico recente
 
-Apaga os atalhos de documentos recentes e o histórico das Jump Lists do utilizador. Mantém as
-pastas fixadas no Acesso rápido e os itens fixados nas Jump Lists, que são escolhas do utilizador
-e não histórico. Apaga os comandos de «Executar» do registo, contando os comandos sem contar o
-valor que guarda a sua ordem.
+Apaga os atalhos de documentos recentes do utilizador. Não toca nas Jump Lists: cada ficheiro
+delas guarda o histórico junto com o que o utilizador fixou, incluindo as pastas do Acesso rápido,
+por isso apagá-lo apagava os fixados. Apaga os comandos de «Executar» do registo, contando os
+comandos sem contar o valor que guarda a sua ordem.
 """
 
 import winreg
@@ -14,19 +14,8 @@ from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.free_space.cleaner import Location, clean_locations
 
 _RECENT = r"%APPDATA%\Microsoft\Windows\Recent"
-_QUICK_ACCESS_PINS = "f01b4d95cf55d32a.automaticDestinations-ms"  # pastas fixadas no Acesso rápido
 _RUN_MRU = r"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU"
-LOCATIONS = (
-    Location(_RECENT, "cleanup.recent_history.documents", "*.lnk", 0, files_only=True),
-    Location(
-        _RECENT + r"\AutomaticDestinations",
-        "cleanup.recent_history.jump_lists",
-        "*.automaticDestinations-ms",
-        0,
-        files_only=True,
-        keep=(_QUICK_ACCESS_PINS,),
-    ),
-)
+LOCATIONS = (Location(_RECENT, "cleanup.recent_history.documents", "*.lnk", 0, files_only=True),)
 
 
 def _clear_run_mru() -> tuple[int, bool]:

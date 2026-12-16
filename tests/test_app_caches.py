@@ -22,7 +22,7 @@ def test_open_apps_are_force_closed_before_their_caches_are_cleaned(
 
     app_caches.clean_app_caches(lambda _: None)
 
-    assert calls[0].startswith("taskkill.exe /F /T /IM Discord.exe")
+    assert calls[0].startswith("taskkill.exe /F /IM Discord.exe")
     assert calls[1] == "clean"
 
 

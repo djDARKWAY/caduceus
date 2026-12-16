@@ -4,8 +4,8 @@ Limpar as caches do sistema
 Apaga as transferências do Windows Update e da Otimização da Entrega, os relatórios de erros
 antigos e as caches do Windows e de shaders. Limpa ainda os restos de instaladores de drivers
 da NVIDIA e da AMD. Apaga também os registos e a cache de análises do Windows Defender (sem tocar
-na quarentena) e a cache de tipos de letra do Windows. O Windows, o Defender e os jogos voltam a
-criar as caches quando precisam.
+na quarentena) e a cache de tipos de letra do Windows. Nunca toca nos anexos abertos pelo Outlook.
+O Windows, o Defender e os jogos voltam a criar as caches quando precisam.
 """
 
 from caduceus.config import LOG_MIN_AGE_HOURS
@@ -49,7 +49,12 @@ LOCATIONS = (
         _PACKAGES + r"\Microsoft.Windows.Search_cw5n1h2txyewy\AC\INetCache",
         "category.search_cache",
     ),
-    Location(r"%LOCALAPPDATA%\Microsoft\Windows\INetCache", "category.internet_cache"),
+    # O Outlook abre os anexos em `Content.Outlook`, e o que o utilizador edita e guarda fica lá
+    Location(
+        r"%LOCALAPPDATA%\Microsoft\Windows\INetCache",
+        "category.internet_cache",
+        keep=("Content.Outlook",),
+    ),
     Location(r"%SYSTEMDRIVE%\NVIDIA", _DRIVERS, needs_admin=True),
     Location(r"%SYSTEMDRIVE%\AMD", _DRIVERS, needs_admin=True),
     Location(
