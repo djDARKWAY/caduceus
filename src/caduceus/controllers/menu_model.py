@@ -80,6 +80,9 @@ class MenuItem:
     value: Callable[[], str] | None = None
     shortcuts: tuple[Shortcut, ...] = ()
     seconds: int = 0
+    preview: Callable[[], "Menu"] | None = None  # o que a tecla V abre: o que a ação apagaria
+    opens: Callable[[], "Menu"] | None = None  # o menu que se abre quando a ação termina bem
+    read_only: bool = False  # a ação não muda nada no PC, por isso não vai para o registo
 
 
 # `columns` são os títulos (a chave do texto) e a largura das colunas das células das opções,

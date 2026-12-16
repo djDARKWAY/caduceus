@@ -272,7 +272,7 @@ def test_an_area_report_shows_its_state_each_check_and_what_can_be_done() -> Non
     assert "Free space on C:" in text and "15.0 GB of 100.0 GB (15%)" in text
     assert "Health of SSD" in text and "Healthy" in text
     assert "What you can do:" in text
-    assert lines[-2].strip() == "ENTER Back   C Disk cleanup"
+    assert lines[-2].strip() == "ENTER Back   C Disk cleanup   X Ignore warnings"
     assert len(lines) == WINDOW_LINES
 
 

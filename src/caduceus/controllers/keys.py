@@ -3,7 +3,8 @@ Teclado
 
 Lê uma tecla do terminal e traduz-a para as teclas de controlo do Caduceus, e descarta as que
 ficaram à espera. Os algarismos de 1 a 9 são as teclas das colunas das tabelas, o espaço e a letra A
-marcam linhas, e as letras C, I, S e U são as dos atalhos dos relatórios da análise.
+marcam linhas, o V mostra o que uma limpeza apagaria, o X abre os avisos de um relatório e as letras
+C, I, S e U são as dos atalhos dos relatórios da análise.
 """
 
 import msvcrt
@@ -31,6 +32,8 @@ class Key(Enum):
     LETTER_I = "letter_i"
     LETTER_S = "letter_s"
     LETTER_U = "letter_u"
+    LETTER_V = "letter_v"
+    LETTER_X = "letter_x"
     OTHER = "other"
 
     @property
@@ -44,8 +47,8 @@ _EXTENDED_KEYS = {"H": Key.UP, "P": Key.DOWN}
 _CHAR_KEYS = (
     {"\r": Key.ENTER, "\x08": Key.BACK, "\x03": Key.QUIT, " ": Key.SPACE}
     | {str(number): Key[f"COLUMN_{number}"] for number in range(1, 10)}
-    | {letter: Key[f"LETTER_{letter.upper()}"] for letter in "acsiu"}
-    | {letter.upper(): Key[f"LETTER_{letter.upper()}"] for letter in "acsiu"}
+    | {letter: Key[f"LETTER_{letter.upper()}"] for letter in "acsiuvx"}
+    | {letter.upper(): Key[f"LETTER_{letter.upper()}"] for letter in "acsiuvx"}
 )
 
 

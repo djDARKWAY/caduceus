@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from caduceus.analysis import ignored
 from caduceus.maintenance import log
 from caduceus.maintenance.free_space import durations
 
@@ -16,6 +17,7 @@ def _keep_the_real_log_and_durations_untouched(
     folder: Path = tmp_path_factory.mktemp("app-data")
     monkeypatch.setattr(log, "logs_folder", lambda: folder / "logs")
     monkeypatch.setattr(durations, "_path", lambda: folder / "durations.json")
+    monkeypatch.setattr(ignored, "_path", lambda: folder / "ignored-warnings.json")
 
 
 def _delete_tree(path: str) -> None:

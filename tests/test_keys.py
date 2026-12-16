@@ -44,7 +44,7 @@ def test_only_the_digits_from_1_to_9_are_column_keys(monkeypatch: pytest.MonkeyP
 
 
 def test_unknown_keys_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert press(monkeypatch, "x") is Key.OTHER
+    assert press(monkeypatch, "k") is Key.OTHER
     assert press(monkeypatch, "\xe0", "K") is Key.OTHER
 
 

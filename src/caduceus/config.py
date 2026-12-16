@@ -38,6 +38,7 @@ SETTINGS_FOLDER = "Caduceus"       # pasta, dentro de %LOCALAPPDATA%, onde ficam
 SETTINGS_FILE   = "settings.json"  # ficheiro das definições guardadas
 LOGS_FOLDER     = "logs"           # pasta, ao lado das definições, do registo de ações
 DURATIONS_FILE  = "durations.json" # ficheiro com o tempo que as limpezas demoraram
+IGNORED_WARNINGS_FILE = "ignored-warnings.json"  # ficheiro com os avisos da análise ignorados
 
 # ==============================================================================
 # 5. CLEANUP

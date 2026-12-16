@@ -17,10 +17,17 @@ import os
 from pathlib import Path
 
 from caduceus.maintenance.actions import Outcome, Report
-from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
+from caduceus.maintenance.free_space.cleaner import (
+    Location,
+    clean_locations,
+    estimate_locations,
+    folder_size,
+    preview_locations,
+)
 from caduceus.maintenance.free_space.vscode_extensions import (
     clean_old_extensions,
     estimate_old_extensions,
+    old_versions,
 )
 
 LOCATIONS = (
@@ -89,3 +96,9 @@ def clean_developer_caches(report: Report) -> Outcome:
 
 def estimate_developer_caches() -> int:
     return estimate_locations(_locations()) + estimate_old_extensions()
+
+
+def preview_developer_caches() -> list[tuple[Path, int]]:
+    extensions = [(path, folder_size(path)) for path in old_versions()]
+    found = [*preview_locations(_locations()), *extensions]
+    return sorted(found, key=lambda pair: pair[1], reverse=True)

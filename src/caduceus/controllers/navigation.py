@@ -21,9 +21,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 
+from caduceus.analysis.findings import Analysis, warnings_of
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut, item_label
 from caduceus.controllers.menus import MAIN_MENU
+from caduceus.controllers.tables import warnings_menu
 from caduceus.maintenance.actions import Action, Outcome
 from caduceus.maintenance.free_space.run_all import run_all
 from caduceus.settings import Settings
@@ -58,6 +60,11 @@ class Navigation:
     parent_sorts: tuple[Sort | None, ...] = ()  # a ordenação de cada menu por onde se entrou
     marked: frozenset[str] = frozenset()  # chaves das linhas marcadas, nos menus com `batch`
     durations: Mapping[str, int] = field(default_factory=dict)  # segundos medidos de cada limpeza
+    parent_estimates: tuple[
+        Mapping[str, int | None], ...
+    ] = ()  # as de cada menu por onde se entrou
+    ignored: frozenset[str] = frozenset()  # os avisos da análise que o utilizador ignora
+    report: Outcome | None = None  # o relatório a que se volta ao sair da lista dos seus avisos
 
     @property
     def estimating(self) -> bool:
@@ -220,6 +227,23 @@ def _sort(navigation: Navigation, column: int) -> Navigation:
     return replace(sorted_navigation, selected=(*navigation.selected[:-1], first))
 
 
+def _open(navigation: Navigation, submenu: Menu) -> Navigation:
+    free = [i for i, other in enumerate(submenu.items) if not is_blocked(navigation, other)]
+    # Uma lista com linhas para marcar abre mesmo com todas bloqueadas: o estado diz porquê
+    if not free and submenu.batch is None:
+        return replace(navigation, notice=NOTHING_SELECTABLE_NOTICE)
+    return replace(
+        navigation,
+        menus=(*navigation.menus, submenu),
+        selected=(*navigation.selected, free[0] if free else 0),
+        to_estimate=_estimable(submenu),
+        estimates={},
+        sort=None,
+        parent_sorts=(*navigation.parent_sorts, navigation.sort),
+        parent_estimates=(*navigation.parent_estimates, navigation.estimates),
+    )
+
+
 def _enter(navigation: Navigation) -> Navigation:
     item = navigation.item
     if item.quits:
@@ -235,20 +259,7 @@ def _enter(navigation: Navigation) -> Navigation:
         return replace(navigation, running=_action_for(navigation, item))
     submenu = item.submenu_loader() if item.submenu_loader is not None else item.submenu
     if submenu is not None:
-        free = [i for i, other in enumerate(submenu.items) if not is_blocked(navigation, other)]
-        # Uma lista com linhas para marcar abre mesmo com todas bloqueadas: o estado diz porquê
-        if not free and submenu.batch is None:
-            return replace(navigation, notice=NOTHING_SELECTABLE_NOTICE)
-        first = free[0] if free else 0
-        return replace(
-            navigation,
-            menus=(*navigation.menus, submenu),
-            selected=(*navigation.selected, first),
-            to_estimate=_estimable(submenu),
-            estimates={},
-            sort=None,
-            parent_sorts=(*navigation.parent_sorts, navigation.sort),
-        )
+        return _open(navigation, submenu)
     return replace(navigation, notice=NOT_AVAILABLE_NOTICE)
 
 
@@ -262,6 +273,8 @@ def _back(navigation: Navigation) -> Navigation:
         sort=navigation.parent_sorts[-1] if navigation.parent_sorts else None,
         marked=frozenset(),
         parent_sorts=navigation.parent_sorts[:-1],
+        estimates=navigation.parent_estimates[-1] if navigation.parent_estimates else {},
+        parent_estimates=navigation.parent_estimates[:-1],
     )
 
 
@@ -309,6 +322,7 @@ def _jump(navigation: Navigation, shortcut: Shortcut) -> Navigation:
         estimates={},
         sort=None,
         parent_sorts=(),
+        parent_estimates=(),
     )
     for label_key in shortcut.path:
         index = next(i for i, item in enumerate(jumped.menu.items) if item.label_key == label_key)
@@ -329,6 +343,8 @@ def loads_menu(navigation: Navigation, key: Key) -> bool:
     if navigation.notice is not None:
         return key is Key.BACK and _reloads_menu(navigation)
     item = navigation.item
+    if key is Key.LETTER_V:
+        return item.preview is not None and not is_blocked(navigation, item)
     return key is Key.ENTER and item.submenu_loader is not None and not is_blocked(navigation, item)
 
 
@@ -379,7 +395,34 @@ def _mark(navigation: Navigation, key: Key) -> Navigation:
     return replace(navigation, confirming=bool(navigation.marked))
 
 
+def _open_warnings(navigation: Navigation, outcome: Outcome, analysis: Analysis) -> Navigation:
+    menu = warnings_menu(analysis, navigation.ignored, navigation.texts)
+    return replace(_open(replace(navigation, outcome=None), menu), report=outcome)
+
+
+def _review_warnings(navigation: Navigation, report: Outcome, key: Key) -> Navigation:
+    """Na lista dos avisos de um relatório, o ENTER ignora ou repõe o aviso do cursor e o BACKSPACE
+    volta ao relatório."""
+    if key is Key.BACK:
+        return replace(_back(navigation), outcome=report, report=None)
+    if key is Key.ENTER or key is Key.SPACE:
+        assert report.analysis is not None  # só um relatório com avisos abre esta lista
+        ignored = navigation.ignored ^ {navigation.item.label_key}
+        menu = warnings_menu(report.analysis, ignored, navigation.texts)
+        return replace(navigation, ignored=ignored, menus=(*navigation.menus[:-1], menu))
+    if key.column is not None:
+        return _sort(navigation, key.column)
+    if key is Key.UP or key is Key.DOWN:
+        return _move(navigation, -1 if key is Key.UP else 1)
+    return navigation
+
+
 def _navigate(navigation: Navigation, key: Key) -> Navigation:
+    if navigation.report is not None:
+        return _review_warnings(navigation, navigation.report, key)
+    preview = navigation.item.preview
+    if key is Key.LETTER_V and preview is not None and not is_blocked(navigation, navigation.item):
+        return _open(navigation, preview())
     if navigation.menu.batch is not None and key in (Key.SPACE, Key.LETTER_A, Key.ENTER):
         return _mark(navigation, key)
     if key.column is not None:
@@ -402,6 +445,9 @@ def press(navigation: Navigation, key: Key) -> Navigation:
         shortcut = _shortcut(navigation, key)
         if shortcut is not None:
             return _jump(navigation, shortcut)
+        analysis = navigation.outcome.analysis
+        if key is Key.LETTER_X and analysis is not None and warnings_of(analysis):
+            return _open_warnings(navigation, navigation.outcome, analysis)
         if key is not Key.ENTER:
             return navigation
         # Só se volta a estimar o que acabou de ser limpo: o resto da tabela mantém-se
@@ -428,6 +474,9 @@ def complete(navigation: Navigation, outcome: Outcome) -> Navigation:
     if outcome.notice is not None:
         return replace(navigation, running=None, notice=outcome.notice)
     went_wrong = bool(outcome.failures or outcome.admin_required)
+    opens = navigation.item.opens
+    if opens is not None and not went_wrong:
+        return _open(replace(navigation, running=None), opens())
     if navigation.item.instant and not (went_wrong or outcome.rows):
         return replace(navigation, running=None)
     return replace(navigation, running=None, outcome=outcome)

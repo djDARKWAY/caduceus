@@ -21,7 +21,9 @@ from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
     drives_menu,
+    drives_usage_menu,
     node_modules_menu,
+    preview_menu,
     programs_menu,
     startup_menu,
     tasks_menu,
@@ -29,15 +31,26 @@ from caduceus.controllers.tables import (
     vscode_workspaces_menu,
 )
 from caduceus.maintenance.admin import restart_as_administrator
+from caduceus.maintenance.disk_usage import DiskUsage
+from caduceus.maintenance.free_space import (
+    app_caches,
+    browser_caches,
+    icon_cache,
+    recent_history,
+    system_caches,
+    temp_and_logs,
+)
 from caduceus.maintenance.free_space.app_caches import clean_app_caches, estimate_app_caches
 from caduceus.maintenance.free_space.browser_caches import (
     clean_browser_caches,
     estimate_browser_caches,
 )
+from caduceus.maintenance.free_space.cleaner import preview_locations
 from caduceus.maintenance.free_space.components import clean_components
 from caduceus.maintenance.free_space.developer_caches import (
     clean_developer_caches,
     estimate_developer_caches,
+    preview_developer_caches,
 )
 from caduceus.maintenance.free_space.icon_cache import clean_icon_cache, estimate_icon_cache
 from caduceus.maintenance.free_space.previous_windows import (
@@ -45,7 +58,11 @@ from caduceus.maintenance.free_space.previous_windows import (
     estimate_previous_windows,
 )
 from caduceus.maintenance.free_space.recent_history import clear_recent_history
-from caduceus.maintenance.free_space.recycle_bin import empty_recycle_bin, estimate_recycle_bin
+from caduceus.maintenance.free_space.recycle_bin import (
+    empty_recycle_bin,
+    estimate_recycle_bin,
+    fixed_drives,
+)
 from caduceus.maintenance.free_space.restore_points import clean_restore_points
 from caduceus.maintenance.free_space.system_caches import (
     clean_system_caches,
@@ -72,6 +89,7 @@ CLEANUP_MENU = Menu(
             "cleanup.temp_and_logs",
             action=clean_temp_and_logs,
             description_key="cleanup.temp_and_logs.description",
+            preview=preview_menu(lambda: preview_locations(temp_and_logs.LOCATIONS)),
             seconds=20,
             admin=AdminNeed.SOME,
             estimate=estimate_temp_and_logs,
@@ -80,6 +98,7 @@ CLEANUP_MENU = Menu(
             "cleanup.system_caches",
             action=clean_system_caches,
             description_key="cleanup.system_caches.description",
+            preview=preview_menu(lambda: preview_locations(system_caches.LOCATIONS)),
             seconds=20,
             admin=AdminNeed.SOME,
             estimate=estimate_system_caches,
@@ -88,6 +107,7 @@ CLEANUP_MENU = Menu(
             "cleanup.icon_cache",
             action=clean_icon_cache,
             description_key="cleanup.icon_cache.description",
+            preview=preview_menu(lambda: preview_locations(icon_cache.LOCATIONS)),
             seconds=10,
             estimate=estimate_icon_cache,
             slow=True,
@@ -96,6 +116,7 @@ CLEANUP_MENU = Menu(
             "cleanup.browser_caches",
             action=clean_browser_caches,
             description_key="cleanup.browser_caches.description",
+            preview=preview_menu(lambda: preview_locations(browser_caches.LOCATIONS)),
             seconds=15,
             estimate=estimate_browser_caches,
         ),
@@ -103,6 +124,7 @@ CLEANUP_MENU = Menu(
             "cleanup.app_caches",
             action=clean_app_caches,
             description_key="cleanup.app_caches.description",
+            preview=preview_menu(lambda: preview_locations(app_caches.LOCATIONS)),
             seconds=15,
             estimate=estimate_app_caches,
         ),
@@ -110,6 +132,7 @@ CLEANUP_MENU = Menu(
             "cleanup.developer_caches",
             action=clean_developer_caches,
             description_key="cleanup.developer_caches.description",
+            preview=preview_menu(preview_developer_caches),
             seconds=60,
             estimate=estimate_developer_caches,
             slow=True,
@@ -156,6 +179,7 @@ CLEANUP_MENU = Menu(
             "cleanup.recent_history",
             action=clear_recent_history,
             description_key="cleanup.recent_history.description",
+            preview=preview_menu(lambda: preview_locations(recent_history.LOCATIONS)),
             seconds=5,
         ),
         # A reciclagem fica por último, para esvaziar também o que as limpezas anteriores lá deixem
@@ -257,6 +281,8 @@ PROGRAMS_MENU = Menu(
     ),
 )
 
+_DISK_USAGE = DiskUsage()
+
 MAINTENANCE_MENU = Menu(
     "maintenance.title",
     (
@@ -264,6 +290,13 @@ MAINTENANCE_MENU = Menu(
             "maintenance.cleanup",
             CLEANUP_MENU,
             description_key="maintenance.cleanup.description",
+        ),
+        MenuItem(
+            "maintenance.disk_usage",
+            action=_DISK_USAGE.scan_fixed_drives,
+            opens=drives_usage_menu(_DISK_USAGE, fixed_drives),
+            description_key="maintenance.disk_usage.description",
+            read_only=True,
         ),
         MenuItem(
             "maintenance.performance",
@@ -308,6 +341,7 @@ SETTINGS_MENU = Menu(
             action=open_logs,
             description_key="settings.logs.description",
             instant=True,
+            read_only=True,
         ),
         MenuItem(
             "menu.restart_admin",
@@ -442,6 +476,20 @@ ANALYSIS_MENU = Menu(
             action=analyze_quick(_QUICK_AREAS),
             description_key="analysis.quick.description",
             admin=AdminNeed.SOME,
+            shortcuts=(
+                Shortcut(
+                    Key.LETTER_C,
+                    "C",
+                    "hint.go_cleanup",
+                    ("menu.maintenance", "maintenance.cleanup"),
+                ),
+                Shortcut(
+                    Key.LETTER_S,
+                    "S",
+                    "hint.go_startup",
+                    ("menu.maintenance", "maintenance.performance", "performance.startup"),
+                ),
+            ),
         ),
         MenuItem("analysis.full", description_key="analysis.full.description"),
     ),

@@ -20,6 +20,7 @@ from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.powershell import json_records, run_powershell
 
 _TOP_PROGRAMS = 3
+_LISTED_SHUTDOWNS = 5
 _UNREADABLE = "analysis.unreadable"
 # Um evento sem resultados não é um erro (`NoMatchingEventsFound`); qualquer outra falha deixa a
 # contagem por ler (`$null`), para nunca passar por «nenhum». A vírgula impede o PowerShell de
@@ -44,6 +45,40 @@ $bugchecks = Read-Events 'System' 'Microsoft-Windows-WER-SystemErrorReporting' 1
 $crashes = Read-Events 'Application' 'Application Error' 1000 <CRASH_DAYS>
 $records = @((Summarize 'shutdowns' $shutdowns), (Summarize 'bugchecks' $bugchecks),
   (Summarize 'crashes' $crashes))
+$hardware = 'Microsoft-Windows-WHEA-Logger', 'disk', 'stornvme', 'storahci', 'nvlddmkm',
+  'amdkmdag', 'amdwddmg', 'igfx', 'Display'
+foreach ($event in @($shutdowns | Select-Object -First <LISTED>)) {
+  $data = @{}
+  foreach ($node in ([xml]$event.ToXml()).Event.EventData.Data) {
+    $data[$node.Name] = $node.'#text'
+  }
+  $boot = Get-WinEvent -MaxEvents 1 -ErrorAction SilentlyContinue -FilterHashtable @{
+    LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12
+    EndTime = $event.TimeCreated
+  }
+  $back = if ($boot) { $boot.TimeCreated } else { $event.TimeCreated }
+  $last = Get-WinEvent -MaxEvents 1 -ErrorAction SilentlyContinue -FilterHashtable @{
+    LogName = 'System'; EndTime = $back.AddSeconds(-1)
+  }
+  $source = ''
+  if ($last) {
+    $errors = Get-WinEvent -ErrorAction SilentlyContinue -FilterHashtable @{
+      LogName = 'System'; Level = 1, 2, 3
+      StartTime = $last.TimeCreated.AddMinutes(-15); EndTime = $last.TimeCreated
+    }
+    $culprit = $errors | Where-Object { $hardware -contains $_.ProviderName } |
+      Select-Object -First 1
+    if ($culprit) { $source = $culprit.ProviderName }
+  }
+  $records += [pscustomobject]@{
+    Kind = 'shutdown'; Back = $back.ToString('yyyy-MM-dd HH:mm')
+    Alive = if ($last) { $last.TimeCreated.ToString('yyyy-MM-dd HH:mm') } else { '' }
+    Bugcheck = [int64]$data['BugcheckCode']
+    Button = ($data['PowerButtonTimestamp'] -and $data['PowerButtonTimestamp'] -ne '0') -or
+      $data['LongPowerButtonPressDetected'] -eq 'true'
+    Source = $source
+  }
+}
 if ($crashes) {
   $groups = $crashes | Group-Object { "$($_.Properties[0].Value)" }
   $records += $groups | Sort-Object Count -Descending | Select-Object -First <TOP> |
@@ -57,6 +92,7 @@ SCRIPT = (
     _SCRIPT.replace("<STABILITY_DAYS>", str(STABILITY_WINDOW_DAYS))
     .replace("<CRASH_DAYS>", str(APP_CRASH_WINDOW_DAYS))
     .replace("<TOP>", str(_TOP_PROGRAMS))
+    .replace("<LISTED>", str(_LISTED_SHUTDOWNS))
 )
 
 
@@ -90,6 +126,28 @@ def _failure_finding(label_key: str, record: dict[str, object] | None, reason_ke
     }
     result_key = "analysis.stability.failures.last" if count else "analysis.count"
     return Finding(label_key, result_key, status, values, reason_key=reason_key)
+
+
+def _shutdown_finding(record: dict[str, object]) -> Finding:
+    """Um encerramento inesperado: quando o PC voltou e o que o Windows sabe dizer da causa."""
+    values = {
+        "back": str(record.get("Back", "")) or "-",
+        "alive": str(record.get("Alive", "")) or "-",
+        "source": str(record.get("Source", "")),
+    }
+    bugcheck = record.get("Bugcheck")
+    if isinstance(bugcheck, int) and bugcheck:
+        values["code"] = f"0x{bugcheck:X}"
+        cause = "bugcheck"
+    elif record.get("Button") is True:
+        cause = "button"
+    elif values["source"]:
+        cause = "hardware"
+    else:
+        cause = "power"
+    return Finding(
+        "analysis.stability.shutdown", f"analysis.stability.shutdown.{cause}", values=values
+    )
 
 
 def _crashes_finding(record: dict[str, object] | None) -> Finding:
@@ -133,7 +191,10 @@ def stability_analysis(records: list[dict[str, object]] | None) -> Analysis:
         for record in records
         if record.get("Kind") == "crash"
     ]
-    findings = grouped([shutdowns], [bugchecks], [crashes, *as_children(programs)])
+    each = [_shutdown_finding(r) for r in records if r.get("Kind") == "shutdown"]
+    findings = grouped(
+        [shutdowns, *as_children(each)], [bugchecks], [crashes, *as_children(programs)]
+    )
     suggestions = (
         *(("analysis.stability.suggestion.shutdowns",) if shutdowns.needs_action else ()),
         *(("analysis.stability.suggestion.bugchecks",) if bugchecks.needs_action else ()),

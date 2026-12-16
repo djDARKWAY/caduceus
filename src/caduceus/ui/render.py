@@ -20,7 +20,13 @@ from rich.table import Table
 from rich.text import Text
 
 from caduceus import __version__
-from caduceus.analysis.findings import NEEDS_ADMIN_RESULT, Analysis, Status
+from caduceus.analysis.findings import (
+    NEEDS_ADMIN_RESULT,
+    Analysis,
+    Status,
+    warnings_of,
+    with_ignored,
+)
 from caduceus.config import (
     CLEANUP_MIN_AGE_HOURS,
     CONFIRM_WIDTH,
@@ -108,6 +114,7 @@ _SORT_MARK_WIDTH = 2  # o espaço e a seta que se juntam ao título da coluna or
 _TABLE_WARNING_LINE = 2
 _CHECK_WIDTH = 44  # largura máxima da coluna do que se verificou, no relatório da análise
 _STATUS_STYLES = {
+    Status.IGNORED: "dim",
     Status.OK: ACCENT,
     Status.UNCHECKED: "dim",
     Status.ATTENTION: WARNING,
@@ -414,7 +421,13 @@ def _render_cells_table(texts: Texts, navigation: Navigation) -> RenderableType:
             style=_row_style(item, selected, blocked),
         )
     found = sum(
-        (item.action is not None or item.submenu is not None or menu.batch is not None)
+        (
+            item.action is not None
+            or item.submenu is not None
+            or item.submenu_loader is not None
+            or menu.batch is not None
+            or navigation.report is not None
+        )
         and bool(item.cells)
         and not item.runs_all
         for item in (menu.items[index] for index in order)
@@ -744,6 +757,11 @@ def _render_confirmation(
 def _menu_hints(navigation: Navigation) -> tuple[tuple[str, str], ...]:
     """As teclas do menu; as tabelas juntam as das colunas (1 a N), que só nelas funcionam."""
     columns = column_count(navigation.menu)
+    if navigation.report is not None:
+        toggle = ("ENTER", "hint.ignore_toggle")
+        return (*HINTS[:2], toggle, HINTS[3], (f"1-{columns}", SORT_HINT_KEY))
+    if navigation.item.preview is not None:
+        return (*HINTS, ("V", "hint.preview"), (f"1-{columns}", SORT_HINT_KEY))
     if navigation.menu.batch is not None:
         return (*BATCH_HINTS, (f"1-{columns}", SORT_HINT_KEY))
     return (*HINTS, (f"1-{columns}", SORT_HINT_KEY)) if columns else HINTS
@@ -781,11 +799,13 @@ def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
     if outcome is not None:
         title = item_label(texts, navigation.chosen)
         body = (
-            _render_analysis(texts, title, outcome.analysis)
+            _render_analysis(texts, title, with_ignored(outcome.analysis, navigation.ignored))
             if outcome.analysis is not None
             else _render_outcome(texts, title, outcome)
         )
         shortcuts = tuple((s.key_label, s.label_key) for s in navigation.item.shortcuts)
+        if outcome.analysis is not None and warnings_of(outcome.analysis):
+            shortcuts += (("X", "hint.ignore"),)
         return _frame(texts, navigation, body, (*OUTCOME_HINTS, *shortcuts))
     return _frame(texts, navigation, _render_menu(texts, navigation), _menu_hints(navigation))
 

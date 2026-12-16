@@ -10,6 +10,7 @@ from caduceus.analysis.findings import (
     Analysis,
     Finding,
     Status,
+    area_summary,
     needs_administrator,
 )
 from caduceus.controllers.menus import ANALYSIS_MENU, SETTINGS_MENU
@@ -122,13 +123,13 @@ def test_an_area_with_a_problem_is_summarised_by_its_worst_check() -> None:
         )
     )
 
-    summary = quick.area_summary("area", analysis)
+    summary = area_summary("area", analysis)
 
     assert summary == Finding("area", "check.broken", Status.PROBLEM, {"n": "3"}, reason_key="why")
 
 
 def test_an_area_with_nothing_to_report_is_all_good() -> None:
-    summary = quick.area_summary("area", Analysis((Finding("check", "result"),)))
+    summary = area_summary("area", Analysis((Finding("check", "result"),)))
 
     assert (summary.result_key, summary.status) == ("analysis.quick.ok", Status.OK)
 
@@ -136,7 +137,7 @@ def test_an_area_with_nothing_to_report_is_all_good() -> None:
 def test_an_area_that_could_not_be_checked_without_administrator_is_never_all_good() -> None:
     analysis = Analysis((Finding("check", "r", Status.OK), needs_administrator("smart")))
 
-    summary = quick.area_summary("area", analysis)
+    summary = area_summary("area", analysis)
 
     assert (summary.result_key, summary.status) == ("analysis.needs_admin", Status.UNCHECKED)
 

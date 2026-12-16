@@ -34,7 +34,7 @@ def _installed() -> set[str]:
     return names
 
 
-def _old_versions() -> list[Path]:
+def old_versions() -> list[Path]:
     folder = _extensions_folder()
     try:
         marked = json.loads((folder / ".obsolete").read_text(encoding="utf-8"))
@@ -69,11 +69,11 @@ def _is_in_use(folder: Path) -> bool:
 
 
 def estimate_old_extensions() -> int:
-    return sum(folder_size(path) for path in _old_versions())
+    return sum(folder_size(path) for path in old_versions())
 
 
 def clean_old_extensions(report: Report) -> Outcome:
-    versions = _old_versions()
+    versions = old_versions()
     removed = freed = 0
     failures: list[str] = []
     for done, path in enumerate(versions):

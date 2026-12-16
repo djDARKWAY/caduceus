@@ -18,6 +18,7 @@ from dataclasses import replace
 from rich.console import Console
 from rich.live import Live
 
+from caduceus.analysis.ignored import load_ignored, save_ignored
 from caduceus.config import PROGRESS_REFRESH_SECONDS
 from caduceus.controllers.keys import Key, discard_pending_keys, read_key
 from caduceus.controllers.menu_model import MenuItem, item_label
@@ -32,7 +33,7 @@ from caduceus.controllers.navigation import (
 from caduceus.maintenance.actions import Action, Outcome, Step
 from caduceus.maintenance.admin import is_admin
 from caduceus.maintenance.free_space.durations import load_durations, save_durations
-from caduceus.maintenance.log import logged, open_logs
+from caduceus.maintenance.log import logged
 from caduceus.settings import load_settings, save_settings
 from caduceus.ui.i18n import Texts
 from caduceus.ui.render import open_display, show, show_progress
@@ -58,8 +59,7 @@ def _press(display: Live, texts: Texts, navigation: Navigation, key: Key) -> Nav
 
 
 def _with_log(texts: Texts, item: MenuItem, action: Action) -> Action:
-    # As análises não mudam nada no PC, e abrir o registo não é algo a registar
-    if item.label_key.startswith("analysis.") or action is open_logs:
+    if item.read_only or item.label_key.startswith("analysis."):
         return action
     return logged(item_label(texts, item), action)
 
@@ -120,11 +120,14 @@ def run(console: Console, texts: Texts) -> bool:
         administrator=is_admin(),
         texts=texts,
         durations=load_durations(),
+        ignored=load_ignored(),
     )
     with open_display(console, texts, navigation) as display:
         while not navigation.finished:
             updated = _press(display, texts, navigation, read_key())
             if updated.settings != navigation.settings and not save_settings(updated.settings):
+                updated = replace(updated, notice=SETTINGS_NOT_SAVED_NOTICE)
+            if updated.ignored != navigation.ignored and not save_ignored(updated.ignored):
                 updated = replace(updated, notice=SETTINGS_NOT_SAVED_NOTICE)
             navigation = _run_estimates(display, texts, _run_action(display, texts, updated))
             show(display, texts, navigation)

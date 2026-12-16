@@ -194,6 +194,27 @@ def estimate_locations(locations: Sequence[Location]) -> int:
     return total
 
 
+def preview_locations(locations: Sequence[Location]) -> list[tuple[Path, int]]:
+    """O que `clean_locations` apagaria agora e quanto ocupa cada entrada, pelas mesmas regras."""
+    admin = is_admin()
+    now = time.time()
+    found: dict[Path, int] = {}
+    for location in locations:
+        if location.needs_admin and not admin:
+            continue
+        cutoff = _cutoff(location, now)
+        for root in _roots(location):
+            try:
+                entries = _entries_to_clean(location, root, admin)
+            except (_NeedsAdministrator, _Refused):
+                continue
+            for entry in entries or ():
+                size = folder_size(entry, cutoff)
+                if size:
+                    found[entry] = size
+    return sorted(found.items(), key=lambda pair: pair[1], reverse=True)
+
+
 class _NeedsAdministrator(Exception):
     """O local só se limpa como administrador."""
 

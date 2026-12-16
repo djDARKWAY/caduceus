@@ -6,8 +6,10 @@ tarefas agendadas, as unidades, os programas (instalados e da Store) e as atuali
 Cada um devolve um `Menu` com uma opção por linha da tabela.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 
+from caduceus.analysis.findings import Analysis, Finding, warnings_of
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
 from caduceus.maintenance.apps.installed_programs import (
     InstalledProgram,
@@ -26,6 +28,7 @@ from caduceus.maintenance.apps.winget_upgrades import (
     list_upgradable,
     update_apps,
 )
+from caduceus.maintenance.disk_usage import DiskUsage, Entry, show_in_explorer
 from caduceus.maintenance.free_space.node_modules import (
     DELETABLE,
     Project,
@@ -418,4 +421,111 @@ def vscode_workspaces_menu() -> Menu:
         name_key="node_modules.column.project",
         cells_are_estimates=False,
         batch=lambda marked: _delete_workspaces_item([workspaces[i.label_key] for i in marked]),
+    )
+
+
+_MAX_LISTED_ENTRIES = 300
+
+
+def _file_item(
+    path: Path, size: int, label: str, kind: tuple[str, ...] = ("disk_usage.kind.file",)
+) -> MenuItem:
+    return MenuItem(
+        f"file:{path}",
+        label=label,
+        action=show_in_explorer(path),
+        description_key="disk_usage.file.description",
+        description_values={"path": str(path)},
+        cells=(size, *kind),
+        instant=True,
+        read_only=True,
+    )
+
+
+def _usage_item(usage: DiskUsage, entry: Entry, label: str) -> MenuItem:
+    if not entry.is_folder:
+        return _file_item(entry.path, entry.size_bytes, label)
+    return MenuItem(
+        f"folder:{entry.path}",
+        label=label,
+        submenu_loader=lambda: _folder_menu(usage, entry.path),
+        description_key="disk_usage.folder.description",
+        description_values={"path": str(entry.path)},
+        cells=(entry.size_bytes, "disk_usage.kind.folder"),
+    )
+
+
+def _usage_menu(items: Sequence[MenuItem], title: str | None = None) -> Menu:
+    empty = MenuItem("disk_usage.empty", description_key="disk_usage.empty.description")
+    return Menu(
+        "disk_usage.title",
+        tuple(items[:_MAX_LISTED_ENTRIES]) or (empty,),
+        (("disk_usage.column.size", 9), ("disk_usage.column.kind", 6)),
+        name_width=34,
+        name_key="disk_usage.column.name",
+        cells_are_estimates=False,
+        title=title,
+    )
+
+
+def _folder_menu(usage: DiskUsage, folder: Path) -> Menu:
+    items = [_usage_item(usage, entry, entry.path.name) for entry in usage.children(folder)]
+    return _usage_menu(items, title=str(folder))
+
+
+def drives_usage_menu(usage: DiskUsage, drives: Callable[[], Sequence[str]]) -> Callable[[], Menu]:
+    """O que se abre depois de medir: uma linha por disco, com o que ocupa."""
+
+    def build() -> Menu:
+        entries = [Entry(Path(d), usage.size_of(Path(d)), is_folder=True) for d in drives()]
+        return _usage_menu([_usage_item(usage, entry, str(entry.path)) for entry in entries])
+
+    return build
+
+
+def preview_menu(find: Callable[[], Sequence[tuple[Path, int]]]) -> Callable[[], Menu]:
+    """O que uma limpeza apagaria agora, do que mais ocupa para o que menos ocupa."""
+
+    def build() -> Menu:
+        items = tuple(
+            _file_item(path, size, path.name, kind=())
+            for path, size in find()[:_MAX_LISTED_ENTRIES]
+        )
+        empty = MenuItem("preview.empty", description_key="preview.empty.description")
+        return Menu(
+            "preview.title",
+            items or (empty,),
+            (("disk_usage.column.size", 9),),
+            name_width=42,
+            name_key="disk_usage.column.name",
+            cells_are_estimates=False,
+        )
+
+    return build
+
+
+def _warning_label(texts: Mapping[str, str], area: str | None, finding: Finding) -> str:
+    values = {name: str(value) for name, value in finding.values.items()}
+    label = texts.get(finding.label_key, finding.label_key).format(**values)
+    return label if area is None else f"{texts.get(area, area)} · {label}"
+
+
+def warnings_menu(analysis: Analysis, ignored: frozenset[str], texts: Mapping[str, str]) -> Menu:
+    """Os avisos de um relatório, cada um a dizer se conta ou se está ignorado."""
+    items = tuple(
+        MenuItem(
+            finding.warning_id,
+            label=_warning_label(texts, area, finding),
+            description_key="warning.description",
+            cells=("warning.ignored" if finding.warning_id in ignored else "warning.shown",),
+        )
+        for area, finding in warnings_of(analysis)
+    )
+    return Menu(
+        "warning.title",
+        items,
+        (("warning.column.state", 8),),
+        name_width=48,
+        name_key="warning.column.name",
+        cells_are_estimates=False,
     )
