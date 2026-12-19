@@ -1,0 +1,218 @@
+# Caduceus
+
+O Caduceus é uma ferramenta de diagnóstico e manutenção para Windows com uma interface interativa no terminal. Permite analisar o estado do PC, identificar problemas e executar tarefas de manutenção a partir de um único menu.
+
+## Requisitos
+
+- Windows 10 ou 11.
+- Ligação à Internet para a primeira instalação e para receber atualizações das dependências.
+- Uma pasta onde tenhas permissões de escrita para criar o ambiente Python do projeto.
+
+O Caduceus utiliza Python 3.12 ou superior. O `uv` gere o Python e as bibliotecas do projeto, incluindo a instalação de uma versão de Python compatível quando necessário.
+
+## Instalação e arranque automático
+
+### 1. Obter o projeto
+
+Se tiveres o Git instalado, podes clonar o projeto através do PowerShell.
+
+```powershell
+git clone https://github.com/djDARKWAY/caduceus.git
+cd caduceus
+```
+
+Também podes descarregar o ZIP do [repositório](https://github.com/djDARKWAY/caduceus) através de **Code > Download ZIP** e extrair os ficheiros para uma pasta.
+
+### 2. Abrir o Caduceus
+
+Faz duplo clique em `start.cmd` no Explorador de Ficheiros ou utiliza o seguinte comando no PowerShell, na pasta do projeto.
+
+```powershell
+.\start.cmd
+```
+
+Em cada arranque, o script prepara automaticamente o ambiente.
+
+1. Verifica se consegue aceder ao PyPI por HTTPS.
+2. Consulta a última release estável do Caduceus no GitHub.
+3. Procura o `uv` instalado. Se estiver em falta e houver Internet, utiliza o instalador oficial para o colocar na pasta `.uv/` do projeto.
+4. Cria o ambiente virtual `.venv/` e obtém uma versão compatível de Python, quando necessário.
+5. Verifica as versões disponíveis das bibliotecas, atualiza o `uv.lock` de acordo com as restrições de `pyproject.toml` e instala ou atualiza as dependências necessárias.
+6. Confirma que as bibliotecas do programa podem ser importadas e recupera o ambiente virtual se estiver danificado.
+7. Abre o menu. Se existir uma versão mais recente do Caduceus, apresenta um aviso com acesso à página de releases.
+
+As bibliotecas são instaladas no ambiente virtual do projeto. Podes fechar e voltar a abrir o Caduceus utilizando sempre o mesmo ficheiro. A primeira instalação pode demorar alguns minutos, dependendo da ligação.
+
+O parâmetro `-PrepareOnly` prepara o ambiente sem abrir a aplicação.
+
+```powershell
+.\start.cmd -PrepareOnly
+```
+
+### Funcionamento sem Internet
+
+Se o PyPI estiver inacessível, o script suspende as atualizações e os downloads. O `uv` utiliza o lockfile, as bibliotecas já instaladas e a cache local em modo offline. Se o `uv` estiver indisponível mas o ambiente virtual já existir, o script verifica se a aplicação consegue importar as suas bibliotecas e utiliza esse ambiente.
+
+Se o ambiente estiver incompleto e a cache local for insuficiente, o script apresenta uma mensagem de erro e termina. Liga-te à Internet e volta a executar `start.cmd`.
+
+Caso a ligação falhe durante uma atualização, o script tenta recuperar usando os recursos locais.
+
+### Atualizações do Caduceus
+
+Em cada arranque com ligação ao PyPI, o script consulta a [página de releases do GitHub](https://github.com/djDARKWAY/caduceus/releases) através da API do GitHub e compara a última versão estável com a versão local. Se existir uma versão mais recente, o Caduceus apresenta um aviso antes de entrar no menu.
+
+Para atualizar a aplicação, descarrega a versão publicada na página de releases e segue as suas instruções. Para que uma nova versão seja detetada, o projeto deve publicar uma release estável com uma tag no formato `vMAJOR.MINOR.PATCH`, por exemplo `v0.14.0`. Uma tag Git por si só não cria uma release. Se o GitHub estiver inacessível ou não existir uma release acessível, a preparação do ambiente prossegue normalmente.
+
+Se o repositório for privado, o utilizador pode disponibilizar um token de acesso ao GitHub na variável de ambiente `CADUCEUS_GITHUB_TOKEN` da sessão PowerShell, com permissão de leitura de `Contents` no repositório. O script utiliza-o exclusivamente para consultar a API de releases e retira-o do ambiente dos processos filhos. Consulta a [documentação da API de releases](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
+### Recuperação do ambiente virtual
+
+Se as importações falharem mesmo após a sincronização das bibliotecas, o script guarda o ambiente anterior numa pasta `.venv-recovery-*`, recria `.venv/` e valida a nova instalação. Se a recuperação falhar, repõe o ambiente anterior. Uma pasta `.venv-failed-*` pode guardar os ficheiros da tentativa incompleta.
+
+As cópias anteriores são conservadas para eventual recuperação. Depois de confirmar que o programa e as ferramentas de desenvolvimento funcionam, podes eliminar essas pastas. Se utilizavas as ferramentas de desenvolvimento, volta a instalá-las com `uv sync --locked --extra dev`. Se o Windows impedir a recuperação porque o ambiente está em utilização, fecha as outras instâncias da aplicação e executa `start.cmd` novamente.
+
+### Registos de instalação e arranque
+
+Cada arranque cria um ficheiro `startup-*.log` na pasta `%LOCALAPPDATA%\Caduceus\logs`. Podes abrir essa pasta através do Explorador de Ficheiros ou da opção de abrir os registos nas definições do Caduceus.
+
+O registo inclui os resultados da verificação de ligação, da consulta de releases, da instalação e sincronização das bibliotecas, da validação e de eventuais recuperações. O conteúdo é guardado localmente, incluindo os caminhos e as mensagens de diagnóstico das ferramentas.
+
+## Instalação manual do uv (opcional)
+
+O arranque automático já instala o `uv` se necessário. Se quiseres ter o comando `uv` disponível no terminal para desenvolver ou gerir o projeto, segue um destes métodos.
+
+### Método 1. WinGet
+
+Instala o `uv` através do WinGet no PowerShell.
+
+```powershell
+winget install --id=astral-sh.uv -e
+```
+
+Fecha e volta a abrir o terminal para atualizar o `PATH`. Depois, confirma a versão instalada.
+
+```powershell
+uv --version
+```
+
+### Método 2. Instalador oficial
+
+A Astral também disponibiliza um instalador autónomo para PowerShell.
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Reabre o terminal e executa `uv --version`. A opção `ExecutionPolicy Bypass` aplica-se ao processo PowerShell que executa o instalador.
+
+Consulta a [documentação oficial de instalação do uv](https://docs.astral.sh/uv/getting-started/installation/) para mais métodos e instruções de atualização.
+
+## Arranque através do terminal
+
+Depois de preparar o ambiente com `start.cmd`, também podes iniciar a aplicação diretamente pelo Python do projeto.
+
+```powershell
+.\.venv\Scripts\python.exe -m caduceus
+```
+
+Se tiveres o `uv` disponível no `PATH`, podes usá-lo para arrancar a aplicação.
+
+```powershell
+uv run --no-sync python -m caduceus
+```
+
+Ambos os comandos acionam a preparação automática quando executados a partir da cópia do repositório. A opção `--no-sync` permite que a verificação de Internet do Caduceus ocorra antes de o `uv` tentar sincronizar as bibliotecas. Para preparar uma instalação nova, utiliza `start.cmd`.
+
+## Utilização
+
+- **Análise do PC** — apresenta os valores, limites de referência e estados das verificações, ordenados por gravidade. Permite uma análise individual por área, rápida ou total. Nos relatórios extensos, utiliza as setas para percorrer todas as linhas.
+- **Manutenção manual** — disponibiliza ações de limpeza, gestão de aplicações e programas de arranque, desempenho e manutenção do sistema.
+- **Definições** — permite consultar e gerir as preferências da aplicação e o registo das ações.
+
+Utiliza as setas do teclado para navegar e Enter para selecionar uma opção. Algumas operações de manutenção exigem privilégios de administrador. A aplicação disponibiliza uma opção para reabrir com esses privilégios e apresenta o pedido de confirmação do Windows.
+
+### Limpeza do disco
+
+Em **Manual Maintenance → Disk Cleanup**, utiliza as setas para navegar e as seguintes teclas para preparar a limpeza:
+
+| Tecla       | Ação                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `Space`     | Marca ou desmarca a opção ou linha selecionada.                                              |
+| `A`         | Alterna entre marcar todas as linhas disponíveis e desmarcá-las.                             |
+| `Enter`     | Abre uma lista. Nas listas de seleção, guarda as linhas escolhidas e regressa ao menu.       |
+| `V`         | Apresenta a pré-visualização dos elementos elegíveis, quando disponível.                     |
+| `Backspace` | Regressa ao menu anterior. Cancela as alterações ainda por aceitar dentro de uma lista.      |
+| `Enter`     | Em **Clean Selected**, apresenta a confirmação de todas as escolhas. Confirma para executar. |
+
+Podes combinar várias limpezas e escolher individualmente os navegadores, as aplicações, os projetos `node_modules`, os grupos de duplicados e outras linhas dos submenus. O valor apresentado em **Clean Selected** é a soma estimada das opções marcadas. Um `?` indica que existem operações cujo ganho não foi possível estimar. O espaço efetivamente recuperado depende dos ficheiros em uso, de dados partilhados e de alterações posteriores à análise.
+
+**Aplicações e navegadores adicionais.** As limpezas procuram caminhos conhecidos de caches regeneráveis e registos antigos do EA App, Battle.net, GOG Galaxy, Riot Client, Rockstar Games Launcher, DaVinci Resolve, CapCut, After Effects, Blender, Tor Browser, LibreWolf, Waterfox, Arc, Autodesk, SketchUp e Affinity. As aplicações em execução são ignoradas. São preservados os jogos, projetos, gravações, exportações, bases de dados de projetos, autosaves, licenças, perfis, cookies, palavras-passe e armazenamento offline. No DaVinci Resolve e Autodesk são considerados apenas registos conhecidos. Os caminhos personalizados de renderização e de projetos ficam fora da limpeza. Consulta a documentação de [cache do After Effects](https://helpx.adobe.com/after-effects/desktop/memory-storage-performance/memory-and-storage/memory-storage1.html) e [diretórios do Blender](https://docs.blender.org/manual/en/latest/advanced/blender_directory_layout.html).
+
+**Ficheiros duplicados.** A procura abrange as pastas pessoais locais do Windows (Ambiente de Trabalho, Documentos, Transferências, Imagens, Vídeos e Música). Os grupos são inicialmente encontrados por tamanho e SHA-256, independentemente do nome. A limpeza de cada grupo selecionado conserva o primeiro caminho por ordem alfabética, apresentado na lista, e verifica novamente os ficheiros por comparação integral de bytes antes de eliminar as cópias. A tecla `V` permite verificar os caminhos das cópias a eliminar. Ficheiros em utilização, links físicos, pontos de reanálise, ficheiros com outros streams de dados, pastas de projetos reconhecíveis e pastas sincronizadas detetáveis são ignorados. A eliminação é permanente.
+
+**Docker.** As imagens elegíveis pertencem ao Docker local, têm um digest de registo, mais de 30 dias desde a criação e nenhuma referência de um contentor, incluindo os parados. Quando disponível, é também verificada a data da última atribuição de tag. Imagens exclusivamente locais são preservadas. O Docker não expõe uma data fiável de última utilização das imagens. A limpeza de cache de compilação utiliza os filtros oficiais do Buildx para preservar os registos utilizados nos últimos 30 dias, os que estão em utilização, os partilhados e os cache mounts. Contentores e volumes são preservados. Os tamanhos lógicos das camadas podem sobrepor-se e o disco virtual do Docker Desktop pode manter a sua dimensão após a limpeza. Consulta [Docker pruning](https://docs.docker.com/engine/manage-resources/pruning/) e [Buildx prune](https://docs.docker.com/reference/cli/docker/buildx/prune/).
+
+**Restos de aplicações.** Apenas são considerados caches e registos descartáveis de aplicações suportadas com evidência de desinstalação, pasta de instalação em falta e ausência de outra instalação registada da mesma família. O Caduceus guarda a evidência das suas próprias desinstalações bem-sucedidas e também verifica entradas antigas do registo. Uma pasta desconhecida é preservada, uma vez que a ausência de uma instalação registada, por si só, não prova que os seus ficheiros deixaram de ser necessários.
+
+**Pastas vazias.** São apresentadas pastas das mesmas localizações pessoais, incluindo estruturas compostas por pastas vazias. Cada pasta selecionada só é eliminada se estiver efetivamente vazia no momento da limpeza e não tiver streams de dados adicionais. As pastas pessoais que servem de raiz à pesquisa são sempre preservadas.
+
+## Desenvolvimento
+
+Com o `uv` instalado e disponível no `PATH`, instala as dependências adicionais de desenvolvimento a partir do lockfile.
+
+```powershell
+uv sync --locked --extra dev
+```
+
+### Verificações
+
+```powershell
+uv run --no-sync pytest
+uv run --no-sync ruff check
+uv run --no-sync ruff format --check
+uv run --no-sync mypy
+uv run --no-sync vulture
+uv run --no-sync pip-audit --skip-editable
+```
+
+Para verificar a formatação de Markdown e JSON utiliza o npm, com Node.js instalado.
+
+```powershell
+npm ci
+npm run format:check
+```
+
+O `pyproject.toml` declara as dependências Python. O `uv.lock` regista as versões resolvidas para que outros ambientes possam reproduzir a instalação. O arranque automático procura versões mais recentes compatíveis, pelo que pode alterar o ficheiro `uv.lock` local. Para instalar as versões fixadas no repositório, utiliza `uv sync --locked`. Consulta [Locking and syncing](https://docs.astral.sh/uv/concepts/projects/sync/) para mais detalhes sobre este comportamento.
+
+### Integração contínua
+
+O workflow [.github/workflows/ci.yml](.github/workflows/ci.yml) executa automaticamente as verificações em Windows com Python 3.12 e 3.13 em cada push ou pull request. A instalação utiliza as versões do `uv.lock`. São executados os testes, o Ruff, o mypy, o vulture, o pip-audit, a verificação de formatação com Prettier e a validação da sintaxe do script de arranque.
+
+Os resultados podem ser consultados no separador [Actions do repositório](https://github.com/djDARKWAY/caduceus/actions), que também permite iniciar o workflow manualmente.
+
+## Resolução de problemas
+
+| Problema                                                   | Solução                                                                                                                                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O comando `uv` não é encontrado.                           | Utiliza `start.cmd` para instalar o uv localmente ou segue a instalação manual e reabre o terminal.                                                                               |
+| O primeiro arranque falha sem Internet.                    | Estabelece ligação à Internet e executa `start.cmd` novamente.                                                                                                                    |
+| A verificação de Internet falha apesar de teres ligação.   | Confirma o acesso HTTPS a `pypi.org`, incluindo eventuais regras de proxy ou firewall. A instalação do uv e do Python também pode necessitar de acesso a `astral.sh` e ao GitHub. |
+| Faltam bibliotecas ou surgiu um erro durante a instalação. | Executa `start.cmd -PrepareOnly` com ligação à Internet para sincronizar ou recuperar o ambiente. Consulta o último `startup-*.log` para detalhes.                                |
+| Uma ação necessita de permissões de administrador.         | Utiliza a opção de reiniciar o Caduceus como administrador no menu da aplicação.                                                                                                  |
+
+## Estrutura do repositório
+
+```text
+caduceus/
+├── start.cmd         # Arranque por duplo clique ou terminal
+├── start.ps1         # Preparação e lançamento do ambiente
+├── .github/workflows/ci.yml  # Verificações automáticas no GitHub
+├── pyproject.toml    # Metadados e dependências Python
+├── uv.lock           # Versões resolvidas das dependências
+├── src/caduceus/     # Código da aplicação
+│   ├── analysis/    # Diagnóstico do PC
+│   ├── controllers/ # Navegação e lógica do menu
+│   ├── maintenance/ # Ações de manutenção
+│   └── ui/          # Interface e traduções
+└── tests/           # Testes automatizados
+```
