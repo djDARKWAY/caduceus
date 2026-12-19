@@ -1,6 +1,10 @@
 docs/
 
 .venv/
+.uv/
+.venv-recovery-*
+.venv-failed-*
+.caduceus-start.lock
 __pycache__/
 *.egg-info/
 build/

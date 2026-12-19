@@ -1,4 +1,7 @@
 .venv/
+.uv/
+.venv-recovery-*
+.venv-failed-*
 build/
 dist/
 .mypy_cache/
