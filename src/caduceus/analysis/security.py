@@ -70,11 +70,29 @@ def _antivirus_finding(name: str, state: int, another_is_on: bool) -> Finding:
     label_key, values = "analysis.security.antivirus", {"name": name}
     if _is_on(state):
         if state & _DEFINITIONS_OUTDATED:
-            return Finding(label_key, "analysis.security.outdated", Status.ATTENTION, values)
-        return Finding(label_key, "analysis.security.on", Status.OK, values)
+            return Finding(
+                label_key,
+                "analysis.security.outdated",
+                Status.ATTENTION,
+                values,
+                reference_key="analysis.security.on",
+            )
+        return Finding(
+            label_key,
+            "analysis.security.on",
+            Status.OK,
+            values,
+            reference_key="analysis.security.on",
+        )
     # Um antivírus desligado só é um problema se nenhum outro protege o PC (o Defender passa a
     # estar desligado quando se instala outro)
-    return Finding(label_key, "setting.off", None if another_is_on else Status.PROBLEM, values)
+    return Finding(
+        label_key,
+        "setting.off",
+        None if another_is_on else Status.PROBLEM,
+        values,
+        reference_key=None if another_is_on else "analysis.security.on",
+    )
 
 
 def antivirus_findings(output: str | None) -> list[Finding]:
@@ -88,7 +106,12 @@ def antivirus_findings(output: str | None) -> list[Finding]:
     ]
     if not products:
         return [
-            Finding("analysis.security.antivirus.label", "analysis.security.none", Status.PROBLEM)
+            Finding(
+                "analysis.security.antivirus.label",
+                "analysis.security.none",
+                Status.PROBLEM,
+                reference_key="analysis.security.on",
+            )
         ]
     any_on = any(_is_on(state) for _name, state in products)
     return [_antivirus_finding(name, state, any_on) for name, state in products]
@@ -107,6 +130,7 @@ def firewall_findings(output: str | None) -> list[Finding]:
                 "setting.on" if on else "setting.off",
                 Status.OK if on else Status.PROBLEM,
                 {"profile": str(record.get("Name", "")) or "-"},
+                reference_key="setting.on",
             )
         )
     return findings
@@ -128,8 +152,14 @@ def uac_finding(enabled: int | None) -> Finding:
     if enabled is None:
         return Finding(label_key, _UNREADABLE, Status.UNCHECKED)
     if enabled:
-        return Finding(label_key, "setting.on", Status.OK)
-    return Finding(label_key, "setting.off", Status.PROBLEM, reason_key="analysis.reason.uac")
+        return Finding(label_key, "setting.on", Status.OK, reference_key="setting.on")
+    return Finding(
+        label_key,
+        "setting.off",
+        Status.PROBLEM,
+        reason_key="analysis.reason.uac",
+        reference_key="setting.on",
+    )
 
 
 def secure_boot_finding(enabled: int | None) -> Finding:
@@ -138,12 +168,13 @@ def secure_boot_finding(enabled: int | None) -> Finding:
     if enabled is None:
         return Finding(label_key, "analysis.security.secure_boot.unsupported", Status.UNCHECKED)
     if enabled:
-        return Finding(label_key, "setting.on", Status.OK)
+        return Finding(label_key, "setting.on", Status.OK, reference_key="setting.on")
     return Finding(
         label_key,
         "setting.off",
         Status.ATTENTION,
         reason_key="analysis.reason.secure_boot",
+        reference_key="setting.on",
     )
 
 
@@ -156,7 +187,13 @@ def tpm_finding(output: str | None, administrator: bool) -> Finding:
         return Finding(_TPM_LABEL, _UNREADABLE, Status.UNCHECKED, needs_admin=True)
     present, ready = records[0].get("Present") is True, records[0].get("Ready") is True
     if present and ready:
-        return Finding(_TPM_LABEL, "analysis.security.tpm.ready", Status.OK, needs_admin=True)
+        return Finding(
+            _TPM_LABEL,
+            "analysis.security.tpm.ready",
+            Status.OK,
+            needs_admin=True,
+            reference_key="analysis.security.tpm.ready",
+        )
     result_key = "analysis.security.tpm.not_ready" if present else "analysis.security.tpm.missing"
     return Finding(
         _TPM_LABEL,
@@ -164,6 +201,7 @@ def tpm_finding(output: str | None, administrator: bool) -> Finding:
         Status.ATTENTION,
         needs_admin=True,
         reason_key="analysis.reason.tpm",
+        reference_key="analysis.security.tpm.ready",
     )
 
 
@@ -172,7 +210,13 @@ def updates_finding(output: str | None) -> Finding:
     if not count.isdigit():
         return Finding("analysis.security.updates", _UNREADABLE, Status.UNCHECKED)
     status = Status.ATTENTION if int(count) else Status.OK
-    return Finding("analysis.security.updates", "analysis.count", status, {"count": count})
+    return Finding(
+        "analysis.security.updates",
+        "analysis.count",
+        status,
+        {"count": count},
+        reference_key="analysis.reference.zero",
+    )
 
 
 def _restart_pending() -> bool:
@@ -192,8 +236,11 @@ def restart_finding(pending: bool) -> Finding:
             "analysis.yes",
             Status.ATTENTION,
             reason_key="analysis.reason.restart",
+            reference_key="analysis.no",
         )
-    return Finding("analysis.security.restart", "analysis.no", Status.OK)
+    return Finding(
+        "analysis.security.restart", "analysis.no", Status.OK, reference_key="analysis.no"
+    )
 
 
 def uptime_finding(days: int) -> Finding:
@@ -204,6 +251,7 @@ def uptime_finding(days: int) -> Finding:
         status,
         {"days": str(days), "limit": str(UPTIME_ATTENTION_DAYS)},
         reason_key="analysis.reason.uptime",
+        reference_key="analysis.reference.attention_days",
     )
 
 

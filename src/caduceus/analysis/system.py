@@ -1,8 +1,7 @@
 r"""
-Windows e PC
+Windows
 
-Mostra em que Windows o PC corre e o que o liga: o Windows (edição, versão e compilação, data de
-instalação e até quando a Microsoft o atualiza), a placa-mãe, a BIOS e as placas de rede físicas.
+Mostra o Windows: edição, versão, compilação, data de instalação e fim do suporte.
 Só informa, exceto o suporte do Windows. As datas do fim do suporte vêm do `config`
 (`WINDOWS_SUPPORT_END_DATES`), só para o Windows Home e Pro: com outra edição ou uma versão que a
 tabela não tem, o suporte fica «não verificado».
@@ -10,7 +9,7 @@ tabela não tem, o suporte fica «não verificado».
 
 from datetime import date, timedelta
 
-from caduceus.analysis.findings import Analysis, Finding, Status, grouped
+from caduceus.analysis.findings import Analysis, Finding, Status
 from caduceus.config import WINDOWS_SUPPORT_END_DATES, WINDOWS_SUPPORT_WARNING_DAYS
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.powershell import json_records, run_powershell
@@ -26,21 +25,6 @@ $records = @([pscustomobject]@{
   Kind = 'os'; Name = "$($os.Caption)"; Build = [int]$os.BuildNumber
   Version = "$($version.DisplayVersion)"; Edition = "$($version.EditionID)"
   Installed = $os.InstallDate.ToString('yyyy-MM-dd')
-})
-$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
-$records += [pscustomobject]@{
-  Kind = 'board'; Name = "$($board.Manufacturer)"; Model = "$($board.Product)"
-}
-$bios = Get-CimInstance Win32_BIOS
-$records += [pscustomobject]@{
-  Kind = 'bios'; Name = "$($bios.Manufacturer)"; Version = "$($bios.SMBIOSBIOSVersion)"
-  Date = if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') } else { '' }
-}
-$records += @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object {
-  [pscustomobject]@{
-    Kind = 'network'; Name = "$($_.InterfaceDescription)"; State = "$($_.Status)"
-    Speed = "$($_.LinkSpeed)"
-  }
 })
 ConvertTo-Json -InputObject $records -Compress
 """
@@ -68,6 +52,7 @@ def support_finding(record: dict[str, object], today: date) -> Finding:
             Status.PROBLEM,
             values,
             reason_key="analysis.reason.support_ended",
+            reference_key="analysis.reference.support",
         )
     if end - today <= timedelta(days=WINDOWS_SUPPORT_WARNING_DAYS):
         return Finding(
@@ -76,8 +61,15 @@ def support_finding(record: dict[str, object], today: date) -> Finding:
             Status.ATTENTION,
             values,
             reason_key="analysis.reason.support_ending",
+            reference_key="analysis.reference.support",
         )
-    return Finding(label_key, "analysis.system.support.until", Status.OK, values)
+    return Finding(
+        label_key,
+        "analysis.system.support.until",
+        Status.OK,
+        values,
+        reference_key="analysis.reference.support",
+    )
 
 
 def _windows_findings(record: dict[str, object], today: date) -> list[Finding]:
@@ -94,50 +86,19 @@ def _windows_findings(record: dict[str, object], today: date) -> list[Finding]:
     ]
 
 
-def _network_finding(record: dict[str, object]) -> Finding:
-    connected = record.get("State") == "Up"
-    values = {
-        "name": _text(record, "Name"),
-        "state": _text(record, "State"),
-        "speed": _text(record, "Speed") if connected else "-",
-    }
-    return Finding("analysis.system.network", "analysis.system.network.result", values=values)
-
-
 def system_analysis(records: list[dict[str, object]] | None, today: date) -> Analysis:
     """O relatório do Windows e do PC; `records` é None quando o Windows não deu os dados."""
-    if not records:
+    os_record = next((record for record in records or () if record.get("Kind") == "os"), None)
+    if os_record is None:
         return Analysis((Finding("analysis.system.windows", _UNREADABLE, Status.UNCHECKED),))
-    windows: list[Finding] = []
-    machine: list[Finding] = []
-    network: list[Finding] = []
-    for record in records:
-        kind = record.get("Kind")
-        if kind == "os":
-            windows = _windows_findings(record, today)
-        elif kind == "board":
-            values = {"name": _text(record, "Name"), "model": _text(record, "Model")}
-            machine.append(
-                Finding("analysis.system.board", "analysis.system.board.result", values=values)
-            )
-        elif kind == "bios":
-            values = {
-                "name": _text(record, "Name"),
-                "version": _text(record, "Version"),
-                "date": _text(record, "Date"),
-            }
-            machine.append(
-                Finding("analysis.system.bios", "analysis.system.bios.result", values=values)
-            )
-        elif kind == "network":
-            network.append(_network_finding(record))
+    windows = _windows_findings(os_record, today)
     support_ends = any(
         finding.needs_action
         for finding in windows
         if finding.label_key == "analysis.system.support"
     )
     suggestions = ("analysis.system.suggestion.support",) if support_ends else ()
-    return Analysis(grouped(windows, machine, network), suggestions)
+    return Analysis(tuple(windows), suggestions)
 
 
 def analyze_system(report: Report) -> Outcome:

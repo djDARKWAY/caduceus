@@ -1,8 +1,8 @@
 """
-Análise rápida
+Análise rápida e total
 
-Corre em paralelo as verificações rápidas de cada área e resume cada área numa linha: o seu estado
-e, se algo pede atenção ou ficou por verificar, a verificação mais grave.
+Corre em paralelo as áreas selecionadas. O relatório rápido resume cada área e o total conserva
+todas as verificações de cada uma.
 """
 
 from collections.abc import Sequence
@@ -16,8 +16,8 @@ def _ignore(_step: Step) -> None:
     """As áreas correm ao mesmo tempo: o progresso mostrado é o das áreas terminadas."""
 
 
-def analyze_quick(areas: Sequence[tuple[str, Action]]) -> Action:
-    """A análise rápida das áreas dadas (chave do nome e ação), pela ordem em que aparecem."""
+def analyze_quick(areas: Sequence[tuple[str, Action]], *, detailed: bool = False) -> Action:
+    """Corre as áreas dadas e conserva os relatórios para a apresentação rápida ou total."""
 
     def analyze(report: Report) -> Outcome:
         report(Step("analysis.quick.step", 0, len(areas)))
@@ -32,6 +32,6 @@ def analyze_quick(areas: Sequence[tuple[str, Action]]) -> Action:
         ordered = tuple((key, results[key]) for key, _action in areas)
         findings = tuple(area_summary(key, analysis) for key, analysis in ordered)
         suggestions = ("analysis.quick.suggestion",)
-        return Outcome(0, 0, analysis=Analysis(findings, suggestions, ordered))
+        return Outcome(0, 0, analysis=Analysis(findings, suggestions, ordered, detailed=detailed))
 
     return analyze

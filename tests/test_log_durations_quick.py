@@ -125,13 +125,20 @@ def test_an_area_with_a_problem_is_summarised_by_its_worst_check() -> None:
 
     summary = area_summary("area", analysis)
 
-    assert summary == Finding("area", "check.broken", Status.PROBLEM, {"n": "3"}, reason_key="why")
+    assert summary == Finding(
+        "area",
+        "result",
+        Status.PROBLEM,
+        {"n": "3"},
+        reason_key="why",
+        summary_check_key="check.broken",
+    )
 
 
-def test_an_area_with_nothing_to_report_is_all_good() -> None:
+def test_an_inventory_without_health_checks_is_informative() -> None:
     summary = area_summary("area", Analysis((Finding("check", "result"),)))
 
-    assert (summary.result_key, summary.status) == ("analysis.quick.ok", Status.OK)
+    assert (summary.result_key, summary.status) == ("analysis.quick.information", None)
 
 
 def test_an_area_that_could_not_be_checked_without_administrator_is_never_all_good() -> None:
@@ -176,3 +183,13 @@ def test_the_quick_analysis_option_runs_an_action() -> None:
     item = next(i for i in ANALYSIS_MENU.items if i.label_key == "analysis.quick")
 
     assert item.action is not None
+
+
+def test_full_analysis_keeps_all_checks_and_reports_each_area() -> None:
+    def area(_report: Report) -> Outcome:
+        return Outcome(0, 0, analysis=Analysis((Finding("a", "r"), Finding("b", "r"))))
+
+    result = quick.analyze_quick([("first", area), ("second", area)], detailed=True)(lambda _: None)
+    assert result.analysis is not None and result.analysis.detailed
+    assert [key for key, _ in result.analysis.areas] == ["first", "second"]
+    assert all(len(analysis.findings) == 2 for _, analysis in result.analysis.areas)

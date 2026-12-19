@@ -5,7 +5,7 @@ Só desenho: o cabeçalho, o menu atual, o aviso e a linha de teclas de controlo
 """
 
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 
 from rich import box
@@ -21,9 +21,10 @@ from rich.text import Text
 
 from caduceus import __version__
 from caduceus.analysis.findings import (
-    NEEDS_ADMIN_RESULT,
     Analysis,
+    Finding,
     Status,
+    report_rows,
     warnings_of,
     with_ignored,
 )
@@ -35,11 +36,11 @@ from caduceus.config import (
     DETAIL_WIDTH,
     LOG_MIN_AGE_HOURS,
     MAX_LISTED_PLACES,
-    MAX_LISTED_REASONS,
     MENU_WIDTH,
     PROGRESS_WIDTH,
     SELECTED_STYLE,
     TABLE_MAX_ROWS,
+    WINDOW_COLUMNS,
     WINDOW_LINES,
 )
 from caduceus.controllers.menu_model import AdminNeed, MenuItem, item_label, menu_title
@@ -53,6 +54,8 @@ from caduceus.controllers.navigation import (
     display_order,
     has_state_column,
     is_blocked,
+    selected_size,
+    selection_size,
     skipped_in_batch,
 )
 from caduceus.maintenance.actions import Outcome, Step
@@ -112,7 +115,6 @@ _SORT_MARKS = {False: "▲", True: "▼"}  # ordem crescente e decrescente
 _SORT_MARK_WIDTH = 2  # o espaço e a seta que se juntam ao título da coluna ordenada
 # O aviso de administrador fica ao nível dos títulos das colunas (a segunda linha do menu)
 _TABLE_WARNING_LINE = 2
-_CHECK_WIDTH = 44  # largura máxima da coluna do que se verificou, no relatório da análise
 _STATUS_STYLES = {
     Status.IGNORED: "dim",
     Status.OK: ACCENT,
@@ -275,22 +277,47 @@ def _render_estimates_table(texts: Texts, navigation: Navigation) -> RenderableT
         item = items[index]
         selected = index == navigation.index
         if item.runs_all:
-            total = sum(
-                navigation.estimates.get(other.label_key) or 0
-                for other in items
-                if not is_blocked(navigation, other) and not skipped_in_batch(item, other)
-            )
+            if navigation.menu.defer_submenu_batches:
+                total, unknown = selected_size(navigation)
+            else:
+                total = sum(
+                    navigation.estimates.get(other.label_key) or 0
+                    for other in items
+                    if not is_blocked(navigation, other) and not skipped_in_batch(item, other)
+                )
+                unknown = 0
             if position == pinned.start and scrolling:
                 table.add_section()
             title = _pinned_title(texts, item)
-            title.append(_duration(texts, navigation, item))
-            table.add_row(title, format_estimate(total), style=_pinned_style(selected))
+            if not navigation.menu.defer_submenu_batches:
+                title.append(_duration(texts, navigation, item))
+            size = format_estimate(total) + (" + ?" if unknown else "")
+            table.add_row(title, size, style=_pinned_style(selected))
             continue
         blocked = is_blocked(navigation, item)
-        estimate = navigation.estimates.get(item.label_key)
+        estimate = (
+            selection_size(navigation, item)
+            if navigation.menu.defer_submenu_batches
+            else navigation.estimates.get(item.label_key)
+        )
+        label = f" {item_label(texts, item)}"
+        if navigation.menu.defer_submenu_batches:
+            mark = "x" if item.label_key in navigation.marked else " "
+            label = (
+                f" [{mark}] {item_label(texts, item)}"
+                if not blocked
+                else f"     {item_label(texts, item)}"
+            )
+        gain = format_estimate(estimate)
+        if item.submenu_loader is not None:
+            gain = (
+                f"{gain} {OPENS_LIST_MARK}"
+                if item.label_key in navigation.subselections or estimate is not None
+                else OPENS_LIST_MARK
+            )
         table.add_row(
-            Text(f" {item_label(texts, item)}"),
-            OPENS_LIST_MARK if item.submenu_loader is not None else format_estimate(estimate),
+            Text(label),
+            gain,
             style=_row_style(item, selected, blocked),
         )
     return table
@@ -383,8 +410,11 @@ def _marked_summary(texts: Texts, navigation: Navigation) -> str:
     marked = [i for i in navigation.menu.items if i.label_key in navigation.marked]
     if not marked:
         return ""
-    size = sum(i.cells[0] for i in marked if isinstance(i.cells[0], int))
-    return "  " + texts["table.marked"].format(count=len(marked), size=format_size(size))
+    size, unknown = selected_size(navigation)
+    shown = format_estimate(size) if navigation.menu.defer_submenu_batches else format_size(size)
+    if unknown:
+        shown += " + ?"
+    return "  " + texts["table.marked"].format(count=len(marked), size=shown)
 
 
 def _render_cells_table(texts: Texts, navigation: Navigation) -> RenderableType:
@@ -469,6 +499,8 @@ def _render_options(texts: Texts, navigation: Navigation) -> tuple[RenderableTyp
         return _render_cells_table(texts, navigation), _TABLE_HEADER_LINES
     title = _menu_title(texts, navigation)
     if any(item.estimate is not None for item in navigation.menu.items):
+        if navigation.menu.defer_submenu_batches:
+            title.append(_marked_summary(texts, navigation), style="bold")
         return Group(title, _render_estimates_table(texts, navigation)), _TABLE_HEADER_LINES
     options = [title]
     for position, item in enumerate(navigation.menu.items):
@@ -584,7 +616,7 @@ def _render_unfinished(texts: Texts, outcome: Outcome) -> RenderableType | None:
             lines.append(Text(""))
         lines.append(Text(texts[label_key], style=WARNING))
         lines += [
-            Text(f"  {place}", style=WARNING, no_wrap=True, overflow="ellipsis")
+            Text(f"  {texts.get(place, place)}", style=WARNING, no_wrap=True, overflow="ellipsis")
             for place in places[:MAX_LISTED_PLACES]
         ]
         if len(places) > MAX_LISTED_PLACES:
@@ -621,74 +653,71 @@ def _status_text(texts: Texts, status: Status | None) -> Text:
     return Text(texts[status.value], style=_STATUS_STYLES[status])
 
 
-def _render_findings(texts: Texts, analysis: Analysis) -> RenderableType:
-    table = Table(box=box.SIMPLE_HEAD, header_style=f"bold {ACCENT}", pad_edge=False)
-    table.add_column(
-        texts["analysis.column.check"], no_wrap=True, overflow="ellipsis", max_width=_CHECK_WIDTH
-    )
-    table.add_column(texts["analysis.column.result"], no_wrap=True, overflow="ellipsis")
+def _findings_table(
+    texts: Texts, rows: Sequence[tuple[str | None, Finding]], detailed: bool
+) -> Table:
+    table = Table(box=box.SIMPLE_HEAD, header_style=f"bold {ACCENT}", pad_edge=False, expand=True)
+    if detailed:
+        table.add_column(texts["analysis.column.area"], overflow="fold", ratio=2)
+    table.add_column(texts["analysis.column.check"], overflow="fold", ratio=4)
+    table.add_column(texts["analysis.column.result"], overflow="fold", ratio=4)
+    table.add_column(texts["analysis.column.reference"], overflow="fold", ratio=4)
     table.add_column(texts["analysis.column.state"], no_wrap=True)
-    for finding in analysis.findings:
-        if finding.starts_group:
-            table.add_section()  # uma linha livre entre os grupos
+    previous_area = None
+    for area, finding in rows:
         label = Text(_analysis_text(texts, finding.label_key, finding.values))
         if finding.child:
             label = Text(f"{CHILD_MARK} ", style=DETAIL_STYLE) + label
         if finding.needs_admin:
             label.append(f" {texts['admin.tag']}", style=WARNING)
+        result = _analysis_text(texts, finding.result_key, finding.values)
+        if finding.summary_check_key is not None:
+            check = _analysis_text(texts, finding.summary_check_key, finding.values)
+            result = f"{check} · {result}"
+        reference = (
+            _analysis_text(texts, finding.reference_key, finding.values)
+            if finding.reference_key is not None
+            else NOT_COUNTED
+        )
         table.add_row(
+            *([texts[area] if area != previous_area else ""] if area is not None else []),
             label,
-            _analysis_text(texts, finding.result_key, finding.values),
+            result,
+            reference,
             _status_text(texts, finding.status),
         )
+        previous_area = area
     return table
 
 
-def _bullet_line(text: str) -> RenderableType:
-    item = Table.grid(padding=(0, 1, 0, 0))
-    item.add_column(no_wrap=True)
-    item.add_column(overflow="fold")
-    item.add_row(Text(BULLET, style=WARNING), Text(text, style=WARNING))
-    return item
-
-
-def _render_notes(texts: Texts, analysis: Analysis) -> RenderableType | None:
-    """As notas à direita da tabela: porque pede atenção cada verificação (o limiar, por exemplo)
-    e o que o utilizador pode fazer. None se não há nada a dizer."""
-    reasons = [
-        _bullet_line(
-            f"{_analysis_text(texts, finding.label_key, finding.values)} · "
-            f"{_analysis_text(texts, finding.reason_key, finding.values)}"
-        )
-        for finding in analysis.findings
-        if finding.needs_action and finding.reason_key is not None
-    ]
-    if len(reasons) > MAX_LISTED_REASONS:
-        more = texts["result.more"].format(count=len(reasons) - MAX_LISTED_REASONS)
-        reasons = [*reasons[:MAX_LISTED_REASONS], Text(more, style=WARNING)]
-    suggestion_keys = list(analysis.suggestion_keys)
-    if any(finding.result_key == NEEDS_ADMIN_RESULT for finding in analysis.findings):
-        suggestion_keys.append("analysis.suggestion.admin")
-    lines: list[RenderableType] = []
-    for title_key, items in (
-        ("analysis.reasons", reasons),
-        ("analysis.suggestions", [_bullet_line(texts[key]) for key in suggestion_keys]),
-    ):
-        if items:
-            if lines:
-                lines.append(Text(""))
-            lines += [Text(texts[title_key], style=WARNING), *items]
-    return Group(*lines) if lines else None
-
-
-def _render_analysis(texts: Texts, title: str, analysis: Analysis) -> RenderableType:
-    """O relatório de uma área da análise: o estado geral junto ao título, uma linha por
-    verificação e, à direita, o que o utilizador pode fazer."""
+def _render_analysis(
+    texts: Texts, title: str, analysis: Analysis, position: int
+) -> tuple[RenderableType, bool]:
+    """O relatório ocupa toda a largura, com os valores, referências e estados na tabela."""
     heading = Text(title, style=f"bold {ACCENT}")
-    heading.append("  ")
-    heading.append_text(_status_text(texts, analysis.status))
-    body = _beside(_render_findings(texts, analysis), _render_notes(texts, analysis))
-    return Padding(Group(heading, body), _BODY_PADDING)
+    if any(f.status is not None for f in analysis.findings):
+        heading.append("  ")
+        heading.append_text(_status_text(texts, analysis.status))
+    rows = report_rows(analysis)
+    position = min(position, max(0, len(rows) - 1))
+    terminal = shutil.get_terminal_size((WINDOW_COLUMNS, WINDOW_LINES))
+    height = max(3, terminal.lines - _HEADER_LINES - _BODY_PADDING[0] - 1 - 1 - _BOTTOM_MARGIN)
+    width = max(1, terminal.columns - _BODY_PADDING[1] - _BODY_PADDING[3])
+    measuring = Console(width=width)
+    capacity = max(1, height - 2)
+    if position and len(rows) <= capacity:
+        entire = _findings_table(texts, rows, analysis.detailed)
+        if len(measuring.render_lines(entire, pad=False)) <= height:
+            position = 0
+    count = min(capacity, len(rows) - position)
+    body = _findings_table(texts, rows[position : position + count], analysis.detailed)
+    while count > 1 and len(measuring.render_lines(body, pad=False)) > height:
+        count -= 1
+        body = _findings_table(texts, rows[position : position + count], analysis.detailed)
+    scrollable = position > 0 or position + count < len(rows)
+    if scrollable:
+        heading.append(f"  {position + 1}–{position + count}/{len(rows)}", style="dim")
+    return Padding(Group(heading, body), _BODY_PADDING), scrollable
 
 
 def _confirm_content_lines() -> int:
@@ -712,6 +741,8 @@ def _fit_in_panel(warning: list[RenderableType], lines: list[Text]) -> list[Rend
     inner_width = CONFIRM_WIDTH - 2 - 2 * _CONFIRM_PADDING[1]
     used = len(Console(width=inner_width).render_lines(Group(*warning), pad=False))
     free = _confirm_content_lines() - used
+    if free <= 0:
+        return []
     if len(lines) <= free:
         return list(lines)
     return [*lines[: max(free - 1, 0)], Text("  ...", style=WARNING)]
@@ -727,6 +758,7 @@ def _render_confirmation(
         Text(f"  {BULLET} {item_label(texts, other)}", style=WARNING)
         for other in navigation.menu.items
         if item.runs_all
+        and not navigation.menu.defer_submenu_batches
         and other.action is not None
         and is_blocked(navigation, other)
         and not blocked_by_missing_administrator(navigation, other)
@@ -736,12 +768,40 @@ def _render_confirmation(
         warning += [Text(""), Text(texts["confirm.skipped"], style=WARNING)]
         warning += _fit_in_panel(warning, skipped)
     if navigation.menu.batch is not None:
-        paths = [
-            Text(f"  {BULLET} {other.description_values['path']}")
-            for other in navigation.menu.items
-            if other.label_key in navigation.marked
-        ]
-        warning += [Text(""), *_fit_in_panel([*warning, Text("")], paths)]
+        if navigation.menu.defer_submenu_batches:
+            selected = navigation.marked
+            extra = {
+                "cleanup.duplicates": "cleanup.confirm.duplicates",
+                "cleanup.recycle_bin": "cleanup.confirm.recycle",
+                "cleanup.icon_cache": "cleanup.confirm.icons",
+                "cleanup.recent_history": "cleanup.confirm.history",
+                "cleanup.restore_points": "cleanup.confirm.restore",
+                "cleanup.previous_windows": "cleanup.confirm.previous_windows",
+            }
+            for key, message in extra.items():
+                if key in selected:
+                    warning.append(Text(texts[message], style=WARNING))
+            if selected & {"cleanup.docker_images", "cleanup.docker_cache"}:
+                warning.append(Text(texts["cleanup.confirm.docker"], style=WARNING))
+            if "cleanup.node_modules" in selected:
+                saved = navigation.subselections["cleanup.node_modules"].item
+                message = "cleanup.confirm.node_modules"
+                if saved.confirm_key == "node_modules.confirm.active":
+                    message = "cleanup.confirm.node_modules_active"
+                warning.append(Text(texts[message], style=WARNING))
+            if "cleanup.vscode_workspaces" in selected:
+                warning.append(Text(texts["cleanup.confirm.vscode"], style=WARNING))
+        paths = []
+        for other in navigation.menu.items:
+            if other.label_key not in navigation.marked:
+                continue
+            label = item_label(texts, other)
+            if not navigation.menu.defer_submenu_batches:
+                label = other.description_values.get("path", label)
+            paths.append(Text(f"  {BULLET} {label}"))
+        fitted = _fit_in_panel([*warning, Text("")], paths)
+        if fitted:
+            warning += [Text(""), *fitted]
     panel = Panel(
         Group(*warning),
         title=Text(f" {texts['confirm.title']} ", style=f"bold {ACCENT}"),
@@ -751,6 +811,8 @@ def _render_confirmation(
         width=CONFIRM_WIDTH,
     )
     title = Text(item_label(texts, item), style=f"bold {ACCENT}")
+    if navigation.menu.defer_submenu_batches:
+        title.append(_marked_summary(texts, navigation))
     return Padding(Group(title, Text(""), panel), _BODY_PADDING)
 
 
@@ -760,10 +822,16 @@ def _menu_hints(navigation: Navigation) -> tuple[tuple[str, str], ...]:
     if navigation.report is not None:
         toggle = ("ENTER", "hint.ignore_toggle")
         return (*HINTS[:2], toggle, HINTS[3], (f"1-{columns}", SORT_HINT_KEY))
+    if navigation.menu.batch is not None:
+        hints = BATCH_HINTS
+        if navigation.menu.defer_submenu_batches:
+            hints = (*BATCH_HINTS[:4], ("ENTER", "hint.open_or_clean"), BATCH_HINTS[-1])
+        elif len(navigation.menus) > 1 and navigation.menus[-2].defer_submenu_batches:
+            hints = (*BATCH_HINTS[:4], ("ENTER", "hint.accept_selection"), BATCH_HINTS[-1])
+        preview = (("V", "hint.preview"),) if navigation.item.preview is not None else ()
+        return (*hints, *preview, (f"1-{columns}", SORT_HINT_KEY))
     if navigation.item.preview is not None:
         return (*HINTS, ("V", "hint.preview"), (f"1-{columns}", SORT_HINT_KEY))
-    if navigation.menu.batch is not None:
-        return (*BATCH_HINTS, (f"1-{columns}", SORT_HINT_KEY))
     return (*HINTS, (f"1-{columns}", SORT_HINT_KEY)) if columns else HINTS
 
 
@@ -798,14 +866,21 @@ def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
     outcome = navigation.outcome
     if outcome is not None:
         title = item_label(texts, navigation.chosen)
-        body = (
-            _render_analysis(texts, title, with_ignored(outcome.analysis, navigation.ignored))
-            if outcome.analysis is not None
-            else _render_outcome(texts, title, outcome)
-        )
+        scrollable = False
+        if outcome.analysis is not None:
+            body, scrollable = _render_analysis(
+                texts,
+                title,
+                with_ignored(outcome.analysis, navigation.ignored),
+                navigation.analysis_position,
+            )
+        else:
+            body = _render_outcome(texts, title, outcome)
         shortcuts = tuple((s.key_label, s.label_key) for s in navigation.item.shortcuts)
         if outcome.analysis is not None and warnings_of(outcome.analysis):
             shortcuts += (("X", "hint.ignore"),)
+        if scrollable:
+            shortcuts = (("↑↓", "hint.scroll"), *shortcuts)
         return _frame(texts, navigation, body, (*OUTCOME_HINTS, *shortcuts))
     return _frame(texts, navigation, _render_menu(texts, navigation), _menu_hints(navigation))
 

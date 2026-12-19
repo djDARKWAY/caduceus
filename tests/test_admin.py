@@ -22,7 +22,7 @@ def test_restarting_asks_windows_for_administrator_and_then_asks_the_app_to_clos
     outcome = admin.restart_as_administrator(lambda _: None)
 
     assert outcome.quit_after
-    assert calls[0][1:4] == ("runas", sys.executable, "-m caduceus")
+    assert calls[0][1:4] == ("runas", sys.executable, "-m caduceus --prepared")
 
 
 @pytest.mark.parametrize("windows_answer", [0, 5, 32])

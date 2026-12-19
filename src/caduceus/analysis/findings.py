@@ -44,6 +44,8 @@ class Finding:
     reason_key: str | None = None
     child: bool = False
     starts_group: bool = False
+    reference_key: str | None = None
+    summary_check_key: str | None = None
 
     @property
     def needs_action(self) -> bool:
@@ -61,6 +63,7 @@ class Analysis:
     suggestion_keys: tuple[str, ...] = ()
     # Nos relatórios que resumem várias áreas, o relatório de cada uma, pela chave do nome
     areas: tuple[tuple[str, "Analysis"], ...] = ()
+    detailed: bool = False
 
     @property
     def status(self) -> Status:
@@ -95,16 +98,44 @@ def needs_administrator(label_key: str) -> Finding:
 
 
 def area_summary(label_key: str, analysis: Analysis) -> Finding:
-    """A linha que resume uma área: o seu estado e a verificação mais grave."""
+    """Resume a área com o resultado e a referência da verificação mais grave."""
     status = analysis.status
     worst = next((f for f in analysis.findings if f.status is status), None)
     if status is Status.IGNORED:
         return Finding(label_key, "analysis.ignored", status)
-    if worst is None or status is Status.OK:
-        return Finding(label_key, "analysis.quick.ok", status)
-    if worst.result_key == NEEDS_ADMIN_RESULT:
-        return Finding(label_key, NEEDS_ADMIN_RESULT, status)
-    return Finding(label_key, worst.label_key, status, worst.values, reason_key=worst.reason_key)
+    if worst is None:
+        return Finding(label_key, "analysis.quick.information")
+    return Finding(
+        label_key,
+        worst.result_key,
+        status,
+        worst.values,
+        reason_key=worst.reason_key,
+        reference_key=worst.reference_key,
+        summary_check_key=worst.label_key,
+    )
+
+
+def report_rows(analysis: Analysis) -> tuple[tuple[str | None, Finding], ...]:
+    """Ordena por gravidade, mantendo cada verificação junto das suas linhas de detalhe."""
+    areas = analysis.areas if analysis.detailed else ((None, analysis),)
+    blocks: list[list[tuple[str | None, Finding]]] = []
+    for area, report in areas:
+        for finding in report.findings:
+            if not finding.child or not blocks or blocks[-1][0][0] != area:
+                blocks.append([])
+            blocks[-1].append((area, finding))
+
+    def severity(row: tuple[str | None, Finding]) -> int:
+        status = row[1].status
+        return _SEVERITY.index(status) if status is not None else -1
+
+    ordered = sorted(blocks, key=lambda block: max(map(severity, block)), reverse=True)
+    return tuple(
+        row
+        for block in ordered
+        for row in (block[0], *sorted(block[1:], key=severity, reverse=True))
+    )
 
 
 def with_ignored(analysis: Analysis, ignored: frozenset[str]) -> Analysis:
@@ -125,6 +156,9 @@ def with_ignored(analysis: Analysis, ignored: frozenset[str]) -> Analysis:
 def warnings_of(analysis: Analysis) -> list[tuple[str | None, Finding]]:
     """Os avisos do relatório, cada um com a chave da área a que pertence (se o relatório tem
     áreas)."""
+    warnings: list[tuple[str | None, Finding]]
     if analysis.areas:
-        return [(key, f) for key, area in analysis.areas for _key, f in warnings_of(area)]
-    return [(None, f) for f in analysis.findings if f.needs_action]
+        warnings = [(key, f) for key, area in analysis.areas for _key, f in warnings_of(area)]
+    else:
+        warnings = [(None, f) for f in analysis.findings if f.needs_action]
+    return sorted(warnings, key=lambda row: row[1].status is Status.PROBLEM, reverse=True)

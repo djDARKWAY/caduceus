@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from caduceus.analysis.findings import Analysis, warnings_of
+from caduceus.analysis.findings import Analysis, report_rows, warnings_of
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut, item_label
 from caduceus.controllers.menus import MAIN_MENU
@@ -42,6 +42,12 @@ class Sort:
 
 
 @dataclass(frozen=True)
+class Subselection:
+    keys: frozenset[str]
+    item: MenuItem
+
+
+@dataclass(frozen=True)
 class Navigation:
     menus: tuple[Menu, ...] = (MAIN_MENU,)
     selected: tuple[int, ...] = (0,)
@@ -59,12 +65,15 @@ class Navigation:
     sort: Sort | None = None  # a coluna ordenada do menu aberto, se houver
     parent_sorts: tuple[Sort | None, ...] = ()  # a ordenação de cada menu por onde se entrou
     marked: frozenset[str] = frozenset()  # chaves das linhas marcadas, nos menus com `batch`
+    parent_marked: tuple[frozenset[str], ...] = ()
+    subselections: Mapping[str, Subselection] = field(default_factory=dict)
     durations: Mapping[str, int] = field(default_factory=dict)  # segundos medidos de cada limpeza
     parent_estimates: tuple[
         Mapping[str, int | None], ...
     ] = ()  # as de cada menu por onde se entrou
     ignored: frozenset[str] = frozenset()  # os avisos da análise que o utilizador ignora
     report: Outcome | None = None  # o relatório a que se volta ao sair da lista dos seus avisos
+    analysis_position: int = 0  # primeira linha visível no relatório de análise
 
     @property
     def estimating(self) -> bool:
@@ -87,7 +96,33 @@ class Navigation:
         """A opção que o ENTER corre: a das linhas marcadas, se as houver, ou a do cursor."""
         if self.menu.batch is None or not self.marked:
             return self.item
-        return self.menu.batch([i for i in self.menu.items if i.label_key in self.marked])
+        return self.menu.batch(
+            [
+                self.subselections[i.label_key].item
+                if self.menu.defer_submenu_batches and i.label_key in self.subselections
+                else i
+                for i in self.menu.items
+                if i.label_key in self.marked
+            ]
+        )
+
+
+def selection_size(navigation: Navigation, item: MenuItem) -> int | None:
+    if navigation.menu.defer_submenu_batches:
+        if item.label_key in navigation.subselections:
+            cells = navigation.subselections[item.label_key].item.cells
+            return cells[0] if cells and isinstance(cells[0], int) else None
+        return navigation.estimates.get(item.label_key)
+    return item.cells[0] if item.cells and isinstance(item.cells[0], int) else None
+
+
+def selected_size(navigation: Navigation) -> tuple[int, int]:
+    sizes = [
+        selection_size(navigation, item)
+        for item in navigation.menu.items
+        if item.label_key in navigation.marked
+    ]
+    return sum(size for size in sizes if size is not None), sum(size is None for size in sizes)
 
 
 def _estimable(menu: Menu) -> tuple[str, ...]:
@@ -114,7 +149,11 @@ def _sort_value(navigation: Navigation, item: MenuItem, column: int) -> int | st
     if column == 0:
         return item_label(navigation.texts, item).casefold()
     if not menu.columns:
-        return navigation.estimates.get(item.label_key)
+        return (
+            selection_size(navigation, item)
+            if menu.defer_submenu_batches
+            else navigation.estimates.get(item.label_key)
+        )
     if has_state_column(menu):
         if column == 1:
             return item.state() if item.state is not None else False
@@ -232,6 +271,16 @@ def _open(navigation: Navigation, submenu: Menu) -> Navigation:
     # Uma lista com linhas para marcar abre mesmo com todas bloqueadas: o estado diz porquê
     if not free and submenu.batch is None:
         return replace(navigation, notice=NOTHING_SELECTABLE_NOTICE)
+    previous = (
+        navigation.subselections.get(navigation.item.label_key)
+        if navigation.menu.defer_submenu_batches
+        else None
+    )
+    marked = frozenset(
+        i.label_key
+        for i in submenu.items
+        if previous and i.label_key in previous.keys and not is_blocked(navigation, i) and i.cells
+    )
     return replace(
         navigation,
         menus=(*navigation.menus, submenu),
@@ -241,6 +290,9 @@ def _open(navigation: Navigation, submenu: Menu) -> Navigation:
         sort=None,
         parent_sorts=(*navigation.parent_sorts, navigation.sort),
         parent_estimates=(*navigation.parent_estimates, navigation.estimates),
+        parent_marked=(*navigation.parent_marked, navigation.marked),
+        marked=marked,
+        subselections={} if submenu.defer_submenu_batches else navigation.subselections,
     )
 
 
@@ -271,7 +323,9 @@ def _back(navigation: Navigation) -> Navigation:
         menus=navigation.menus[:-1],
         selected=navigation.selected[:-1],
         sort=navigation.parent_sorts[-1] if navigation.parent_sorts else None,
-        marked=frozenset(),
+        marked=navigation.parent_marked[-1] if navigation.parent_marked else frozenset(),
+        parent_marked=navigation.parent_marked[:-1],
+        subselections={} if navigation.menu.defer_submenu_batches else navigation.subselections,
         parent_sorts=navigation.parent_sorts[:-1],
         estimates=navigation.parent_estimates[-1] if navigation.parent_estimates else {},
         parent_estimates=navigation.parent_estimates[:-1],
@@ -323,6 +377,9 @@ def _jump(navigation: Navigation, shortcut: Shortcut) -> Navigation:
         sort=None,
         parent_sorts=(),
         parent_estimates=(),
+        marked=frozenset(),
+        parent_marked=(),
+        subselections={},
     )
     for label_key in shortcut.path:
         index = next(i for i, item in enumerate(jumped.menu.items) if item.label_key == label_key)
@@ -378,6 +435,10 @@ def _answer_confirmation(navigation: Navigation, key: Key) -> Navigation:
 
 
 def _markable(navigation: Navigation, item: MenuItem) -> bool:
+    if navigation.menu.defer_submenu_batches:
+        return not is_blocked(navigation, item) and (
+            item.action is not None or item.label_key in navigation.subselections
+        )
     return bool(item.cells) and not is_blocked(navigation, item)
 
 
@@ -392,6 +453,26 @@ def _mark(navigation: Navigation, key: Key) -> Navigation:
         return replace(
             navigation, marked=navigation.marked ^ (markable & {navigation.item.label_key})
         )
+    if navigation.menu.defer_submenu_batches and (
+        navigation.item.submenu_loader or navigation.item.submenu
+    ):
+        return _enter(navigation)
+    if len(navigation.menus) > 1 and navigation.menus[-2].defer_submenu_batches:
+        # Aceita a seleção do submenu sem apagar nada; a confirmação é única no menu principal.
+        parent = _back(navigation)
+        key_name = parent.item.label_key
+        saved = dict(navigation.subselections)
+        marked = parent.marked - {key_name}
+        if navigation.marked:
+            size, unknown = selected_size(navigation)
+            chosen = replace(
+                navigation.chosen, label_key=key_name, cells=(None if unknown else size,)
+            )
+            saved[key_name] = Subselection(navigation.marked, chosen)
+            marked |= {key_name}
+        else:
+            saved.pop(key_name, None)
+        return replace(parent, subselections=saved, marked=marked)
     return replace(navigation, confirming=bool(navigation.marked))
 
 
@@ -448,13 +529,25 @@ def press(navigation: Navigation, key: Key) -> Navigation:
         analysis = navigation.outcome.analysis
         if key is Key.LETTER_X and analysis is not None and warnings_of(analysis):
             return _open_warnings(navigation, navigation.outcome, analysis)
+        if analysis is not None and key in (Key.UP, Key.DOWN):
+            last = max(0, len(report_rows(analysis)) - 1)
+            position = navigation.analysis_position + (-1 if key is Key.UP else 1)
+            return replace(navigation, analysis_position=max(0, min(position, last)))
         if key is not Key.ENTER:
             return navigation
+        if navigation.menu.defer_submenu_batches:
+            return replace(
+                navigation,
+                outcome=None,
+                marked=frozenset(),
+                subselections={},
+                to_estimate=_estimable(navigation.menu),
+            )
         # Só se volta a estimar o que acabou de ser limpo: o resto da tabela mantém-se
         item = navigation.item
         again = _estimable(navigation.menu) if item.runs_all else (item.label_key,)
         again = tuple(key for key in again if key in _estimable(navigation.menu))
-        return _reload(replace(navigation, outcome=None, to_estimate=again))
+        return _reload(replace(navigation, outcome=None, to_estimate=again, analysis_position=0))
     if navigation.confirming:
         return _answer_confirmation(navigation, key)
     if key is Key.QUIT:
@@ -479,4 +572,4 @@ def complete(navigation: Navigation, outcome: Outcome) -> Navigation:
         return _open(replace(navigation, running=None), opens())
     if navigation.item.instant and not (went_wrong or outcome.rows):
         return replace(navigation, running=None)
-    return replace(navigation, running=None, outcome=outcome)
+    return replace(navigation, running=None, outcome=outcome, analysis_position=0)

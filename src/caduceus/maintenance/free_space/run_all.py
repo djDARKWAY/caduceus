@@ -33,16 +33,20 @@ def run_all(stages: Sequence[tuple[str, bool, Action]]) -> Action:
     def run(report: Report) -> Outcome:
         outcomes: list[tuple[str, bool, Outcome]] = []
         durations: list[tuple[str, float]] = []
+        failures: list[str] = []
         for index, (label_key, needs_admin, action) in enumerate(stages):
             started = monotonic()
             outcome = action(_within_stage(report, index, len(stages)))
             if outcome.notice is None and not outcome.admin_required:
                 durations.append((label_key, monotonic() - started))
             outcomes.append((label_key, needs_admin, outcome))
+            failures.extend(outcome.failures)
+            if outcome.notice:
+                failures.append(outcome.notice)
         return Outcome(
             items=sum(outcome.items for _, _, outcome in outcomes),
             bytes_freed=sum(outcome.bytes_freed for _, _, outcome in outcomes),
-            failures=tuple(place for _, _, outcome in outcomes for place in outcome.failures),
+            failures=tuple(failures),
             admin_required=tuple(
                 place for _, _, outcome in outcomes for place in outcome.admin_required
             ),

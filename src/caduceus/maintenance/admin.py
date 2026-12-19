@@ -25,7 +25,9 @@ def is_admin() -> bool:
 
 
 def restart_as_administrator(_report: Report) -> Outcome:
-    result = _shell_execute(None, _RUN_AS, sys.executable, "-m caduceus", os.getcwd(), _SHOW_NORMAL)
+    result = _shell_execute(
+        None, _RUN_AS, sys.executable, "-m caduceus --prepared", os.getcwd(), _SHOW_NORMAL
+    )
     if result > _SHELL_EXECUTE_FAILED:
         return Outcome(0, 0, quit_after=True)
     return Outcome(0, 0, notice="notice.restart_cancelled")

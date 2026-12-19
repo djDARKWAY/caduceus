@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
@@ -19,11 +20,11 @@ from caduceus.controllers.navigation import (
     display_order,
     finish_estimates,
     press,
+    selected_size,
 )
 from caduceus.maintenance.actions import Action, Outcome, Report
 from caduceus.maintenance.free_space.previous_windows import clean_previous_windows
 from caduceus.maintenance.free_space.recycle_bin import empty_recycle_bin
-from caduceus.maintenance.free_space.temp_and_logs import clean_temp_and_logs
 from caduceus.settings import Settings
 
 SCAN, MAINTENANCE, _SETTINGS, EXIT = range(4)
@@ -47,7 +48,7 @@ def press_all(*keys: Key, safe_mode: bool = False) -> Navigation:
 
 
 def open_temp_files_action() -> Navigation:
-    return press_all(*[Key.DOWN] * MAINTENANCE, Key.ENTER, Key.ENTER, Key.ENTER)
+    return press_all(*CLEANUP_PATH, Key.SPACE, Key.ENTER, Key.ENTER)
 
 
 def test_down_on_the_last_option_goes_to_the_first() -> None:
@@ -82,19 +83,28 @@ def test_backspace_on_the_main_menu_changes_nothing() -> None:
 
 
 def test_option_without_a_screen_shows_a_notice_that_only_backspace_closes() -> None:
-    navigation = press_all(
-        Key.ENTER, Key.DOWN, Key.DOWN, Key.ENTER
-    )  # a análise total, ainda por fazer
+    menu = Menu("unfinished", (MenuItem("unfinished.option"),))
+    navigation = press(Navigation(menus=(menu,)), Key.ENTER)
     assert navigation.notice
     assert press(navigation, Key.BACK).notice is None
     for key in (Key.OTHER, Key.ENTER, Key.UP, Key.DOWN):
         assert press(navigation, key) == navigation
     assert press(navigation, Key.QUIT).finished
-    assert press(navigation, Key.BACK).menu is ANALYSIS_MENU
+    assert press(navigation, Key.BACK).menu is menu
 
 
-def test_enter_on_an_action_starts_it_straight_away() -> None:
-    assert open_temp_files_action().running is clean_temp_and_logs
+def test_full_analysis_asks_for_confirmation_before_running() -> None:
+    navigation = press_all(Key.ENTER, Key.DOWN, Key.DOWN, Key.ENTER)
+    assert navigation.menu is ANALYSIS_MENU and navigation.confirming
+    assert navigation.running is None
+    assert press(navigation, Key.BACK).running is None
+    assert press(navigation, Key.ENTER).running is ANALYSIS_MENU.items[-1].action
+
+
+def test_cleanup_requires_marking_and_confirmation() -> None:
+    unmarked = press_all(*CLEANUP_PATH, Key.ENTER)
+    assert unmarked.running is None and not unmarked.confirming
+    assert open_temp_files_action().running is not None
 
 
 def test_a_finished_action_shows_its_outcome_until_enter_is_pressed() -> None:
@@ -131,7 +141,12 @@ def test_only_enter_leaves_the_outcome_screen(key: Key) -> None:
 
 def open_windows_old_confirmation() -> Navigation:
     return press_all(
-        *[Key.DOWN] * MAINTENANCE, Key.ENTER, Key.ENTER, *[Key.DOWN] * WINDOWS_OLD_OPTION, Key.ENTER
+        *[Key.DOWN] * MAINTENANCE,
+        Key.ENTER,
+        Key.ENTER,
+        *[Key.DOWN] * WINDOWS_OLD_OPTION,
+        Key.SPACE,
+        Key.ENTER,
     )
 
 
@@ -146,7 +161,8 @@ def test_enter_confirms_and_runs_the_action() -> None:
     navigation = press(open_windows_old_confirmation(), Key.ENTER)
 
     assert not navigation.confirming
-    assert navigation.running is clean_previous_windows
+    assert navigation.running is not None
+    assert navigation.marked == {"cleanup.previous_windows"}
 
 
 def test_backspace_cancels_the_confirmation_without_running_anything() -> None:
@@ -204,18 +220,19 @@ def test_a_blocked_option_does_nothing_even_if_the_state_points_at_it() -> None:
 
 
 def test_safe_mode_does_not_block_the_harmless_actions() -> None:
-    navigation = press_all(*CLEANUP_PATH, Key.ENTER, safe_mode=True)
+    navigation = press_all(*CLEANUP_PATH, Key.SPACE, Key.ENTER, Key.ENTER, safe_mode=True)
 
     assert navigation.running is not None
 
 
-def test_the_recycle_bin_runs_straight_away_even_with_safe_mode_on() -> None:
+def test_the_recycle_bin_requires_confirmation_even_with_safe_mode_on() -> None:
     # Com o Modo seguro ligado, o cursor salta as opÃ§Ãµes arriscadas que vÃªm antes
     moves = RECYCLE_BIN_OPTION - len([i for i in RISKY_OPTIONS if i < RECYCLE_BIN_OPTION])
-    navigation = press_all(*CLEANUP_PATH, *[Key.DOWN] * moves, Key.ENTER, safe_mode=True)
+    navigation = press_all(*CLEANUP_PATH, *[Key.DOWN] * moves, Key.SPACE, Key.ENTER, safe_mode=True)
 
-    assert navigation.running is empty_recycle_bin
-    assert not navigation.confirming
+    assert navigation.confirming
+    assert navigation.running is None
+    assert press(navigation, Key.ENTER).running is not None
 
 
 def test_the_recycle_bin_is_the_last_cleanup_so_it_also_empties_what_the_others_leave() -> None:
@@ -226,7 +243,7 @@ def test_the_recycle_bin_is_the_last_cleanup_so_it_also_empties_what_the_others_
 
 def test_with_safe_mode_off_windows_old_asks_for_confirmation() -> None:
     navigation = press_all(
-        *CLEANUP_PATH, *[Key.DOWN] * WINDOWS_OLD_OPTION, Key.ENTER, safe_mode=False
+        *CLEANUP_PATH, *[Key.DOWN] * WINDOWS_OLD_OPTION, Key.SPACE, Key.ENTER, safe_mode=False
     )
 
     assert navigation.confirming
@@ -274,14 +291,16 @@ def test_finishing_a_new_estimate_keeps_the_others() -> None:
     assert updated.estimates == {"cleanup.caches": 0, "cleanup.x": 7}
 
 
-def test_after_an_action_only_its_own_estimate_is_calculated_again() -> None:
+def test_after_an_action_estimates_are_refreshed_and_marks_cleared() -> None:
     finished = complete(open_temp_files_action(), Outcome(items=2, bytes_freed=100))
 
-    assert press(finished, Key.ENTER).to_estimate == ("cleanup.temp_and_logs",)
+    updated = press(finished, Key.ENTER)
+    assert "cleanup.temp_and_logs" in updated.to_estimate
+    assert not updated.marked
 
 
 def open_run_all(safe_mode: bool) -> Navigation:
-    return press_all(*CLEANUP_PATH, Key.UP, Key.ENTER, safe_mode=safe_mode)
+    return press_all(*CLEANUP_PATH, Key.LETTER_A, Key.UP, Key.ENTER, safe_mode=safe_mode)
 
 
 @pytest.mark.parametrize("safe_mode", [True, False])
@@ -307,57 +326,69 @@ def test_confirming_run_all_starts_one_combined_action() -> None:
     assert not navigation.confirming
 
 
-@pytest.mark.parametrize(
-    ("batch", "safe_mode", "expected"),
-    [
-        ("cleanup.fast", False, {"cleanup.temp_and_logs", "cleanup.recent_history"}),
-        (
-            "cleanup.all",
-            True,
-            {"cleanup.icon_cache", "cleanup.temp_and_logs", "cleanup.recent_history"},
-        ),
-        (
-            "cleanup.all",
-            False,
-            {
-                "cleanup.icon_cache",
-                "cleanup.previous_windows",
-                "cleanup.temp_and_logs",
-                "cleanup.recent_history",
-            },
-        ),
-    ],
-)
-def test_cleanup_batches_include_the_new_actions_allowed_in_each_mode(
-    batch: str, safe_mode: bool, expected: set[str]
-) -> None:
-    added = {
-        "cleanup.icon_cache",
-        "cleanup.previous_windows",
-        "cleanup.temp_and_logs",
-        "cleanup.recent_history",
-    }
+@pytest.mark.parametrize("safe_mode", [True, False])
+def test_cleanup_runs_only_marked_actions_allowed_by_safe_mode(safe_mode: bool) -> None:
+    added = {"cleanup.icon_cache", "cleanup.previous_windows", "cleanup.temp_and_logs"}
 
     def cleanup(_report: Report) -> Outcome:
         return Outcome(0, 0)
 
     items = tuple(
-        replace(item, action=cleanup) if item.label_key in added else item
-        for item in CLEANUP_MENU.items
-        if item.label_key in added or item.label_key == batch
+        replace(item, action=cleanup) for item in CLEANUP_MENU.items if item.label_key in added
     )
-    navigation = Navigation(
-        menus=(Menu(CLEANUP_MENU.title_key, items),),
-        selected=(len(items) - 1,),
-        settings=Settings(safe_mode=safe_mode),
-    )
-
-    running = press(navigation, Key.ENTER)
-    if running.confirming:
-        running = press(running, Key.ENTER)
+    menu = replace(CLEANUP_MENU, items=items)
+    navigation = Navigation(menus=(menu,), settings=Settings(safe_mode=safe_mode))
+    navigation = press(navigation, Key.LETTER_A)
+    navigation = press(navigation, Key.SPACE)  # remove the first row
+    running = press(press(navigation, Key.ENTER), Key.ENTER)
 
     assert running.running is not None
+    expected = {"cleanup.icon_cache"}
+    if not safe_mode:
+        expected.add("cleanup.previous_windows")
     assert {row.label_key for row in running.running(lambda _: None).rows} == expected
+
+
+def test_submenu_selection_is_deferred_and_combined_with_other_cleanups() -> None:
+    ran: list[str] = []
+
+    def action(name: str) -> Action:
+        def run(_report: Report) -> Outcome:
+            ran.append(name)
+            return Outcome(1, 0)
+
+        return run
+
+    def choose(marked: Sequence[MenuItem]) -> MenuItem:
+        return MenuItem("child", action=action(",".join(item.label_key for item in marked)))
+
+    child = Menu(
+        "child", (MenuItem("one", cells=(10,)), MenuItem("two", cells=(20,))), batch=choose
+    )
+    menu = replace(
+        CLEANUP_MENU,
+        items=(
+            MenuItem("direct", action=action("direct")),
+            MenuItem("child", submenu=child),
+            MenuItem("cleanup.selected", runs_all=True),
+        ),
+    )
+    navigation = Navigation(menus=(menu,), estimates={"direct": 25})
+    for key in (Key.SPACE, Key.DOWN, Key.ENTER, Key.SPACE, Key.DOWN, Key.SPACE, Key.ENTER):
+        navigation = press(navigation, key)
+    assert navigation.menu is menu
+    assert selected_size(navigation) == (55, 0)
+    assert not ran and navigation.running is None
+    reopened = press(navigation, Key.ENTER)
+    assert reopened.marked == {"one", "two"}
+    navigation = press(press(reopened, Key.SPACE), Key.BACK)
+    assert selected_size(navigation) == (55, 0)
+    navigation = press(press(navigation, Key.DOWN), Key.ENTER)
+    assert navigation.confirming and not ran
+    running = press(navigation, Key.ENTER)
+    assert running.running is not None
+    running.running(lambda _: None)
+    assert ran == ["direct", "one,two"]
 
 
 def test_fast_run_all_skips_the_slow_cleanups() -> None:

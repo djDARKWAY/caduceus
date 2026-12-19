@@ -123,9 +123,22 @@ def _failure_finding(label_key: str, record: dict[str, object] | None, reason_ke
         "days": str(STABILITY_WINDOW_DAYS),
         "last": str((record or {}).get("Last", "")),
         "limit": str(limit),
+        "attention": str(STABILITY_FAILURES_ATTENTION),
+        "problem": str(STABILITY_FAILURES_PROBLEM),
     }
-    result_key = "analysis.stability.failures.last" if count else "analysis.count"
-    return Finding(label_key, result_key, status, values, reason_key=reason_key)
+    result_key = (
+        "analysis.stability.failures.last"
+        if count and values["last"]
+        else "analysis.stability.count_period"
+    )
+    return Finding(
+        label_key,
+        result_key,
+        status,
+        values,
+        reason_key=reason_key,
+        reference_key="analysis.reference.failures",
+    )
 
 
 def _shutdown_finding(record: dict[str, object]) -> Finding:
@@ -159,13 +172,17 @@ def _crashes_finding(record: dict[str, object] | None) -> Finding:
         "count": str(count),
         "days": str(APP_CRASH_WINDOW_DAYS),
         "limit": str(APP_CRASH_ATTENTION),
+        "last": str((record or {}).get("Last", "")),
     }
     return Finding(
         "analysis.stability.crashes",
-        "analysis.count",
+        "analysis.stability.failures.last"
+        if count and values["last"]
+        else "analysis.stability.count_period",
         status,
         values,
         reason_key="analysis.reason.app_crashes",
+        reference_key="analysis.reference.crashes",
     )
 
 

@@ -1,17 +1,13 @@
 """
 Programas
 
-Conta as aplicações com versão nova (pelo winget, como no menu das atualizações) e as entradas de
-programas já apagados à mão (sem desinstalador nem pasta), e mostra os programas que dizem ocupar
-mais espaço.
+Conta as aplicações com versão nova e as entradas de programas já apagados à mão.
 """
 
-from caduceus.analysis.findings import Analysis, Finding, Status, grouped
+from caduceus.analysis.findings import Analysis, Finding, Status
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.apps.installed_programs import InstalledProgram, list_installed_programs
 from caduceus.maintenance.apps.winget_upgrades import UpgradableApp, list_upgradable
-
-_TOP_PROGRAMS = 3
 
 
 def _updates_finding(upgrades: list[UpgradableApp] | None) -> Finding:
@@ -22,6 +18,7 @@ def _updates_finding(upgrades: list[UpgradableApp] | None) -> Finding:
         "analysis.count",
         Status.ATTENTION if upgrades else Status.OK,
         {"count": str(len(upgrades))},
+        reference_key="analysis.reference.zero",
     )
 
 
@@ -30,8 +27,6 @@ def programs_analysis(
 ) -> Analysis:
     """O relatório dos programas; `upgrades` é None quando o winget não respondeu."""
     leftovers = sum(program.has_missing_uninstaller for program in programs)
-    sized = [program for program in programs if program.size_bytes]
-    largest = sorted(sized, key=lambda program: -(program.size_bytes or 0))[:_TOP_PROGRAMS]
     status = [
         _updates_finding(upgrades),
         Finding(
@@ -39,22 +34,14 @@ def programs_analysis(
             "analysis.count",
             Status.ATTENTION if leftovers else Status.OK,
             {"count": str(leftovers)},
+            reference_key="analysis.reference.zero",
         ),
     ]
-    sizes = [
-        Finding(
-            "analysis.programs.largest",
-            "analysis.size",
-            values={"name": program.name, "size": program.size_bytes or 0},
-        )
-        for program in largest
-    ]
-    findings = grouped(status, sizes)
     suggestions = (
         *(("analysis.programs.suggestion.updates",) if upgrades else ()),
         *(("analysis.programs.suggestion.leftovers",) if leftovers else ()),
     )
-    return Analysis(findings, suggestions)
+    return Analysis(tuple(status), suggestions)
 
 
 def analyze_programs(report: Report) -> Outcome:

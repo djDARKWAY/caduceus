@@ -6,6 +6,8 @@ ficheiros de idiomas, pelas chaves aqui indicadas. Juntar um menu ou uma opção
 menus que se criam ao abrir (as tabelas) estão em `tables.py`.
 """
 
+from collections.abc import Sequence
+
 from caduceus.analysis.devices import analyze_devices
 from caduceus.analysis.disk import analyze_disk
 from caduceus.analysis.hardware import analyze_hardware
@@ -20,9 +22,14 @@ from caduceus.config import APP_CRASH_WINDOW_DAYS, STABILITY_WINDOW_DAYS
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
+    app_caches_menu,
+    browser_caches_menu,
     drives_menu,
     drives_usage_menu,
+    duplicate_files_menu,
+    empty_folders_menu,
     node_modules_menu,
+    orphan_caches_menu,
     preview_menu,
     programs_menu,
     startup_menu,
@@ -40,9 +47,8 @@ from caduceus.maintenance.free_space import (
     system_caches,
     temp_and_logs,
 )
-from caduceus.maintenance.free_space.app_caches import clean_app_caches, estimate_app_caches
+from caduceus.maintenance.free_space.app_caches import estimate_app_caches
 from caduceus.maintenance.free_space.browser_caches import (
-    clean_browser_caches,
     estimate_browser_caches,
 )
 from caduceus.maintenance.free_space.cleaner import preview_locations
@@ -51,6 +57,12 @@ from caduceus.maintenance.free_space.developer_caches import (
     clean_developer_caches,
     estimate_developer_caches,
     preview_developer_caches,
+)
+from caduceus.maintenance.free_space.docker_cleanup import (
+    clean_docker_cache,
+    clean_docker_images,
+    estimate_docker_cache,
+    estimate_docker_images,
 )
 from caduceus.maintenance.free_space.icon_cache import clean_icon_cache, estimate_icon_cache
 from caduceus.maintenance.free_space.previous_windows import (
@@ -64,6 +76,7 @@ from caduceus.maintenance.free_space.recycle_bin import (
     fixed_drives,
 )
 from caduceus.maintenance.free_space.restore_points import clean_restore_points
+from caduceus.maintenance.free_space.run_all import run_all
 from caduceus.maintenance.free_space.system_caches import (
     clean_system_caches,
     estimate_system_caches,
@@ -81,6 +94,22 @@ from caduceus.maintenance.performance.power_plan import (
     set_balanced,
     set_high_performance,
 )
+
+
+def _selected_cleanup(items: Sequence[MenuItem]) -> MenuItem:
+    return MenuItem(
+        "cleanup.selected",
+        runs_all=True,
+        action=run_all(
+            [
+                (item.label_key, item.admin is not None, item.action)
+                for item in items
+                if item.action is not None
+            ]
+        ),
+        confirm_key="cleanup.selected.confirm",
+    )
+
 
 CLEANUP_MENU = Menu(
     "cleanup.title",
@@ -114,7 +143,7 @@ CLEANUP_MENU = Menu(
         ),
         MenuItem(
             "cleanup.browser_caches",
-            action=clean_browser_caches,
+            submenu_loader=browser_caches_menu,
             description_key="cleanup.browser_caches.description",
             preview=preview_menu(lambda: preview_locations(browser_caches.LOCATIONS)),
             seconds=15,
@@ -122,7 +151,7 @@ CLEANUP_MENU = Menu(
         ),
         MenuItem(
             "cleanup.app_caches",
-            action=clean_app_caches,
+            submenu_loader=app_caches_menu,
             description_key="cleanup.app_caches.description",
             preview=preview_menu(lambda: preview_locations(app_caches.LOCATIONS)),
             seconds=15,
@@ -146,6 +175,35 @@ CLEANUP_MENU = Menu(
             "cleanup.vscode_workspaces",
             submenu_loader=vscode_workspaces_menu,
             description_key="cleanup.vscode_workspaces.description",
+        ),
+        MenuItem(
+            "cleanup.duplicates",
+            submenu_loader=duplicate_files_menu,
+            description_key="cleanup.duplicates.description",
+        ),
+        MenuItem(
+            "cleanup.docker_images",
+            action=clean_docker_images,
+            estimate=estimate_docker_images,
+            description_key="cleanup.docker_images.description",
+            slow=True,
+        ),
+        MenuItem(
+            "cleanup.docker_cache",
+            action=clean_docker_cache,
+            estimate=estimate_docker_cache,
+            description_key="cleanup.docker_cache.description",
+            slow=True,
+        ),
+        MenuItem(
+            "cleanup.orphan_caches",
+            submenu_loader=orphan_caches_menu,
+            description_key="cleanup.orphan_caches.description",
+        ),
+        MenuItem(
+            "cleanup.empty_folders",
+            submenu_loader=empty_folders_menu,
+            description_key="cleanup.empty_folders.description",
         ),
         MenuItem(
             "cleanup.components",
@@ -191,20 +249,13 @@ CLEANUP_MENU = Menu(
             estimate=estimate_recycle_bin,
         ),
         MenuItem(
-            "cleanup.fast",
-            description_key="cleanup.fast.description",
-            admin=AdminNeed.SOME,
-            runs_all=True,
-            skips_slow=True,
-        ),
-        MenuItem(
-            "cleanup.all",
-            description_key="cleanup.all.description",
-            admin=AdminNeed.SOME,
-            confirm_key="cleanup.all.confirm",
+            "cleanup.selected",
+            description_key="cleanup.selected.description",
             runs_all=True,
         ),
     ),
+    batch=_selected_cleanup,
+    defer_submenu_batches=True,
 )
 
 POWER_PLAN_MENU = Menu(
@@ -491,7 +542,23 @@ ANALYSIS_MENU = Menu(
                 ),
             ),
         ),
-        MenuItem("analysis.full", description_key="analysis.full.description"),
+        MenuItem(
+            "analysis.full",
+            action=analyze_quick(
+                tuple(
+                    (item.label_key, item.action)
+                    for item in ANALYSIS_CHECKS_MENU.items
+                    if item.action is not None
+                ),
+                detailed=True,
+            ),
+            description_key="analysis.full.description",
+            confirm_key="analysis.full.confirm",
+            admin=AdminNeed.SOME,
+            shortcuts=tuple(
+                shortcut for item in ANALYSIS_CHECKS_MENU.items for shortcut in item.shortcuts
+            ),
+        ),
     ),
 )
 

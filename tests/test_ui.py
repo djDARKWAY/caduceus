@@ -147,7 +147,7 @@ def test_the_run_all_options_stay_visible_while_only_the_table_scrolls(selected:
 
     for navigation, pinned in (
         (programs, ["► UPDATE ALL"]),
-        (cleanup, ["» FAST CLEANUPS", "► ALL CLEANUPS"]),
+        (cleanup, ["► CLEAN SELECTED"]),
     ):
         lines = screen_lines(navigation)
 
@@ -172,8 +172,20 @@ def test_the_run_all_options_share_the_same_style_and_name_case() -> None:
     texts = load_texts("en")
 
     assert render._pinned_style(False) == f"bold {ACCENT}"
-    for key in ("cleanup.fast", "cleanup.all", "updates.update_all"):
+    for key in ("cleanup.selected", "updates.update_all"):
         assert texts[key] == texts[key].upper()
+
+
+def test_cleanup_menu_shows_the_size_of_only_marked_actions() -> None:
+    navigation = Navigation(
+        menus=(CLEANUP_MENU,),
+        estimates={"cleanup.temp_and_logs": 5 * 1024**2, "cleanup.system_caches": 9 * 1024**2},
+    )
+    marked = press(navigation, Key.SPACE)
+    lines = screen_lines(marked)
+    selected = next(line for line in lines if "CLEAN SELECTED" in line)
+    assert "~5.0 MB" in selected and "9.0 MB" not in selected
+    assert any("[x] Clean temporary files" in line for line in lines)
 
 
 def test_the_drive_table_shows_media_type_size_and_free_space(
@@ -244,14 +256,22 @@ def test_the_controls_stay_above_a_free_last_line_whatever_the_screen_shows() ->
         assert len(lines) == WINDOW_LINES
 
 
-def test_an_area_report_shows_its_state_each_check_and_what_can_be_done() -> None:
+def test_an_area_report_shows_its_state_and_reference_without_side_notes() -> None:
     analysis = Analysis(
         (
             Finding(
                 "analysis.disk.free",
                 "analysis.disk.free.result",
                 Status.ATTENTION,
-                {"drive": "C:", "free": 15 * 1024**3, "size": 100 * 1024**3, "percent": "15"},
+                {
+                    "drive": "C:",
+                    "free": 15 * 1024**3,
+                    "size": 100 * 1024**3,
+                    "percent": "15",
+                    "attention": "20",
+                    "problem": "10",
+                },
+                reference_key="analysis.reference.low_percent",
             ),
             Finding(
                 "analysis.disk.health", "analysis.disk.health.healthy", Status.OK, {"name": "SSD"}
@@ -271,7 +291,8 @@ def test_an_area_report_shows_its_state_each_check_and_what_can_be_done() -> Non
     assert any(line.strip() == "Disk and cleanup  ATTENTION" for line in lines)
     assert "Free space on C:" in text and "15.0 GB of 100.0 GB (15%)" in text
     assert "Health of SSD" in text and "Healthy" in text
-    assert "What you can do:" in text
+    assert "Reference" in text and "<20%" in text and "<10%" in text
+    assert "What you can do:" not in text and "Why:" not in text
     assert lines[-2].strip() == "ENTER Back   C Disk cleanup   X Ignore warnings"
     assert len(lines) == WINDOW_LINES
 
@@ -294,9 +315,10 @@ def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_a
         "analysis.hardware",
     ]
     assert all(item.action is not None for item in ANALYSIS_CHECKS_MENU.items)
+    assert ANALYSIS_MENU.items[-1].action is not None
 
 
-def test_report_groups_are_apart_and_the_details_of_a_check_are_indented_under_it() -> None:
+def test_report_details_are_indented_and_stay_under_their_check() -> None:
     analysis = Analysis(
         grouped(
             [Finding("analysis.stability.crashes", "analysis.count", Status.OK, {"count": "2"})]
@@ -320,8 +342,53 @@ def test_report_groups_are_apart_and_the_details_of_a_check_are_indented_under_i
 
     crashes = next(i for i, line in enumerate(lines) if "Program crashes" in line)
     assert "└ game.exe" in lines[crashes + 1]  # o detalhe vem logo a seguir, recuado
-    assert not lines[crashes + 2].strip()  # e o grupo seguinte fica separado por uma linha livre
-    assert "Blue screens" in lines[crashes + 3]
+    assert "Blue screens" in lines[crashes + 2]
+
+
+def test_full_report_sorts_across_areas_shows_reference_and_scrolls_to_the_last_check() -> None:
+    regular = Analysis(
+        tuple(
+            Finding(
+                "analysis.devices.device",
+                "analysis.devices.disabled",
+                Status.OK,
+                {"name": f"Device {n:02}"},
+            )
+            for n in range(35)
+        )
+    )
+    problem = Analysis(
+        (
+            Finding(
+                "analysis.disk.free",
+                "analysis.disk.free.result",
+                Status.PROBLEM,
+                {
+                    "drive": "C:",
+                    "free": 5 * 1024**3,
+                    "size": 100 * 1024**3,
+                    "percent": "5",
+                    "attention": "20",
+                    "problem": "10",
+                },
+                reference_key="analysis.reference.low_percent",
+            ),
+        )
+    )
+    analysis = Analysis(
+        (), areas=(("analysis.devices", regular), ("analysis.disk", problem)), detailed=True
+    )
+    navigation = Navigation(menus=(MAIN_MENU, ANALYSIS_MENU), selected=(0, 2))
+    report = complete(navigation, Outcome(0, 0, analysis=analysis))
+    text = "\n".join(screen_lines(report))
+    assert "Area" in text and "Reference" in text
+    assert text.index("Free space on C:") < text.index("Device 00")
+    assert "<20%" in text and "<10%" in text
+    assert "Scroll" in text and "What you can do:" not in text
+    for _ in range(35):
+        report = press(report, Key.DOWN)
+    assert "Device 34" in "\n".join(screen_lines(report))
+    assert press(report, Key.ENTER).outcome is None
 
 
 def test_an_area_with_shortcuts_shows_their_keys_in_the_controls_and_the_others_do_not() -> None:

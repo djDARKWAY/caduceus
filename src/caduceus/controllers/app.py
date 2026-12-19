@@ -113,14 +113,19 @@ def _run_estimates(display: Live, texts: Texts, navigation: Navigation) -> Navig
     return finish_estimates(navigation, estimates)
 
 
-def run(console: Console, texts: Texts) -> bool:
+def run(console: Console, texts: Texts, available_version: str | None = None) -> bool:
     """Corre a aplicação até sair e diz se a consola também deve fechar."""
+    notice = None
+    if available_version:
+        notice = "notice.caduceus_update"
+        texts = texts | {notice: texts[notice].format(version=available_version)}
     navigation = Navigation(
         settings=load_settings(),
         administrator=is_admin(),
         texts=texts,
         durations=load_durations(),
         ignored=load_ignored(),
+        notice=notice,
     )
     with open_display(console, texts, navigation) as display:
         while not navigation.finished:

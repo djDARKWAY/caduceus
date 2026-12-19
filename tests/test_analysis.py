@@ -7,6 +7,7 @@ import pytest
 
 from caduceus.analysis.devices import devices_analysis
 from caduceus.analysis.disk import (
+    disk_groups,
     disk_suggestions,
     drive_findings,
     free_space_status,
@@ -17,7 +18,7 @@ from caduceus.analysis.disk import (
     reliability_findings,
     trim_finding,
 )
-from caduceus.analysis.findings import Analysis, Finding, Status, as_children, grouped
+from caduceus.analysis.findings import Analysis, Finding, Status, as_children, grouped, report_rows
 from caduceus.analysis.hardware import (
     Display,
     display_findings,
@@ -98,8 +99,12 @@ def test_free_space_asks_for_attention_when_low_and_is_a_problem_when_almost_ful
 def test_each_drive_shows_its_free_space_and_a_drive_list_that_cannot_be_read_is_not_ok() -> None:
     drives = [Drive("C", "", "id", "SSD", 100 * GB, 5 * GB), Drive("D", "", "", None, 0, 0)]
 
-    assert statuses(drive_findings(drives)) == [Status.PROBLEM, Status.PROBLEM]
+    assert statuses(drive_findings(drives)) == [Status.PROBLEM, Status.UNCHECKED]
     assert drive_findings(drives)[0].values["percent"] == "5"
+    assert drive_findings(drives)[0].values["attention"] == "20"
+    assert drive_findings(drives)[0].values["problem"] == "10"
+    fractional = drive_findings([Drive("C", "", "", "SSD", 500 * GB, 24 * GB)])[0]
+    assert fractional.values["percent"] == "4.8"
     assert statuses(drive_findings(None)) == [Status.UNCHECKED]
 
 
@@ -126,16 +131,35 @@ def test_disk_health_that_cannot_be_read_is_one_unchecked_line(
     assert statuses(health_findings(disks)) == [Status.UNCHECKED]
 
 
-def test_the_cleanup_gain_adds_every_estimate_and_lists_only_the_three_largest() -> None:
+def test_the_cleanup_gain_reports_only_the_total_and_identifies_an_incomplete_estimate() -> None:
     gains = [("a", 600 * MB), ("b", 300 * MB), ("c", 200 * MB), ("d", 100 * MB), ("e", 0)]
 
-    total, *largest = gain_findings(gains)
+    (total,) = gain_findings(gains)
 
     assert total.values["size"] == 1200 * MB
     assert total.status is Status.ATTENTION  # mais de 1 GB por libertar
-    assert [finding.label_key for finding in largest] == ["a", "b", "c"]
-    assert all(finding.status is None for finding in largest)
+    assert total.reference_key == "analysis.reference.size_attention"
     assert gain_findings([("a", 10 * MB)])[0].status is Status.OK
+    partial = gain_findings([("a", 10 * MB)], attempted=2)[0]
+    assert partial.status is Status.UNCHECKED and partial.values["checked"] == "1"
+
+
+def test_disk_details_are_grouped_using_the_physical_identifier_even_for_identical_models() -> None:
+    disks = [
+        {"Id": "1", "Name": "Identical SSD", "Health": "Healthy", "Size": GB},
+        {"Id": "2", "Name": "Identical SSD", "Health": "Warning", "Size": 2 * GB},
+    ]
+    reliability = reliability_findings(
+        [{"Id": "2", "Name": "Identical SSD", "Temperature": 72}], administrator=True
+    )
+    grouped_disks, remaining = disk_groups(
+        health_findings(disks), model_findings(disks) + reliability
+    )
+    assert not remaining
+    assert [f.values["disk_id"] for f in grouped_disks] == ["1", "1", "2", "2", "2"]
+    assert grouped_disks[-1].child and grouped_disks[-1].status is Status.PROBLEM
+    ordered = [f for _, f in report_rows(Analysis(tuple(grouped_disks)))]
+    assert [f.values["disk_id"] for f in ordered][:3] == ["2", "2", "2"]
 
 
 def test_disk_suggestions_point_to_the_cleanup_when_it_frees_a_lot_and_warn_of_a_failing_disk() -> (
@@ -191,12 +215,14 @@ def test_standby_memory_says_why_it_was_not_read_and_the_top_programs_show_their
 ):
     by_program = {rf"c:\apps\app{n}.exe": n * MB for n in range(1, 8)}
 
-    basic = memory_analysis((16 * GB, 8 * GB), None, by_program, administrator=False)
+    basic = memory_analysis((16 * GB, 2 * GB), None, by_program, administrator=False)
 
     standby = basic.findings[1]
     assert (standby.result_key, standby.status) == ("analysis.needs_admin", Status.UNCHECKED)
     programs = [f for f in basic.findings if f.label_key == "analysis.memory.program"]
     assert [f.values["name"] for f in programs] == [f"app{n}.exe" for n in (7, 6, 5, 4, 3)]
+    normal = memory_analysis((16 * GB, 8 * GB), None, by_program, administrator=False)
+    assert not any(f.label_key == "analysis.memory.program" for f in normal.findings)
     unread = memory_analysis(None, None, {}, administrator=True).findings
     assert statuses(unread[:2]) == [Status.UNCHECKED, Status.UNCHECKED]
     assert unread[1].result_key == "analysis.unreadable"
@@ -213,7 +239,10 @@ def test_programs_ask_for_attention_with_updates_or_leftovers_and_no_winget_is_u
     with_updates = programs_analysis(updates, programs)
     assert with_updates.status is Status.ATTENTION
     assert with_updates.suggestion_keys == ("analysis.programs.suggestion.updates",)
-    assert [f.values["name"] for f in with_updates.findings[2:]] == ["Big", "Small"]
+    assert [f.label_key for f in with_updates.findings] == [
+        "analysis.programs.updates",
+        "analysis.programs.leftovers",
+    ]
 
     no_winget = programs_analysis(None, programs)
     assert no_winget.status is Status.UNCHECKED
@@ -296,10 +325,10 @@ def test_devices_with_errors_are_problems_but_turned_off_or_disconnected_ones_ar
         ]
     )
 
-    assert [(f.values["name"], f.status) for f in analysis.findings] == [
-        ("Audio", Status.PROBLEM),
-        ("Camera", None),
-    ]
+    count, audio, disabled = analysis.findings
+    assert count.values["count"] == "1"
+    assert (audio.values["name"], audio.status) == ("Audio", Status.PROBLEM)
+    assert disabled.values["count"] == "1" and disabled.status is None
     assert analysis.suggestion_keys == ("analysis.devices.suggestion",)
     turned_off = devices_analysis([{"Name": "Camera", "Code": 22}])
     assert turned_off.status is Status.OK and turned_off.suggestion_keys == ()
@@ -314,7 +343,8 @@ def test_no_device_errors_is_ok_and_a_list_that_cannot_be_read_is_unchecked() ->
 def test_beyond_five_devices_the_rest_are_counted_in_one_line() -> None:
     analysis = devices_analysis([{"Name": f"Device {n}", "Code": 10} for n in range(8)])
 
-    assert len(analysis.findings) == 6
+    assert len(analysis.findings) == 7
+    assert analysis.findings[0].values["count"] == "8"
     assert analysis.findings[-1].values["count"] == "3"
     assert analysis.findings[-1].status is Status.PROBLEM
 
@@ -426,10 +456,12 @@ def test_memory_modules_are_flagged_only_when_they_run_below_the_speed_they_are_
     at_speed = modules_finding([module(16, 3200, 3200), module(16, 3200, 3200)])
     below = modules_finding([module(16, 3600, 2133), module(16, 3600, 2133, kind=34)])
 
-    assert at_speed is not None and at_speed.status is None
-    assert at_speed.values["count"] == "2" and at_speed.values["generation"] == "DDR4"
+    assert at_speed is not None and at_speed.status is Status.OK
+    assert at_speed.values["speed"] == "3200" and at_speed.values["rated"] == "3200"
     assert below is not None and below.status is Status.ATTENTION
-    assert below.result_key == "analysis.memory.modules.slower"
+    assert below.values["speed"] == "2133" and below.values["rated"] == "3600"
+    mixed = modules_finding([module(16, 3200, 3200), module(8, 2400, 2400)])
+    assert mixed is not None and mixed.status is Status.OK
     assert modules_finding([]) is None
 
 
@@ -566,7 +598,7 @@ def test_windows_10_uses_its_own_dates_and_other_editions_or_versions_are_not_ch
     assert support_finding(os_record("99H9", 30000), today).status is Status.UNCHECKED
 
 
-def test_the_system_report_groups_windows_the_motherboard_and_the_network() -> None:
+def test_windows_and_hardware_keep_their_information_in_distinct_reports() -> None:
     records: list[dict[str, object]] = [
         os_record("25H2", 26200),
         {"Kind": "board", "Name": "ASUS", "Model": "PRIME"},
@@ -581,22 +613,12 @@ def test_the_system_report_groups_windows_the_motherboard_and_the_network() -> N
         "analysis.system.windows",
         "analysis.system.support",
         "analysis.system.installed",
-        "analysis.system.board",
-        "analysis.system.bios",
-        "analysis.system.network",
-        "analysis.system.network",
-    ]
-    assert [f.starts_group for f in analysis.findings] == [
-        False,
-        False,
-        False,
-        True,
-        False,
-        True,
-        False,
     ]
     assert [f.status for f in analysis.findings if f.status is not None] == [Status.OK]
-    network = [f for f in analysis.findings if f.label_key == "analysis.system.network"]
+    hardware = hardware_analysis(records, [])
+    assert any(f.label_key == "analysis.system.board" for f in hardware.findings)
+    assert any(f.label_key == "analysis.system.bios" for f in hardware.findings)
+    network = [f for f in hardware.findings if f.label_key == "analysis.system.network"]
     assert [f.values["speed"] for f in network] == ["1 Gbps", "-"]  # sem ligação, não há velocidade
     ended = system_analysis([os_record("24H2", 26100)], date(2026, 11, 28))
     assert ended.status is Status.PROBLEM
@@ -631,6 +653,7 @@ def test_memory_lists_how_many_modules_of_how_many_slots_and_each_module() -> No
         "maker": "Kingston",
         "part": "KF3200",
         "speed": "2400",
+        "generation": "RAM",
     }
     assert (second.values["maker"], second.values["part"], second.values["speed"]) == (
         "-",

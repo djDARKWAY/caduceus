@@ -2,10 +2,12 @@ r"""
 Limpar as caches dos navegadores
 
 Apaga as caches dos navegadores instalados (Chrome, Edge, Brave, Vivaldi, Opera, Opera GX e
-Firefox), de todos os perfis: a cache de páginas, a de código, as de gráficos e a dos service
-workers (`Service Worker\CacheStorage`). Só mexe nas pastas de cache: nunca em cookies,
-palavras-passe, histórico nem extensões. O que não está instalado é ignorado.
+Firefox, Tor Browser, LibreWolf, Waterfox e Arc), dos perfis conhecidos: a cache de páginas,
+código e gráficos. Preserva cookies, palavras-passe, histórico, extensões e armazenamento offline.
+Os navegadores abertos são ignorados.
 """
+
+from dataclasses import replace
 
 from caduceus.maintenance.actions import Outcome, Report
 from caduceus.maintenance.free_space.cleaner import (
@@ -14,6 +16,7 @@ from caduceus.maintenance.free_space.cleaner import (
     clean_locations,
     estimate_locations,
 )
+from caduceus.maintenance.free_space.extended_caches import BROWSER_LOCATIONS
 
 _CATEGORY = "category.browser_cache"
 _OPERA = r"%LOCALAPPDATA%\Opera Software\Opera Stable"
@@ -37,7 +40,7 @@ _CHROMIUM_ROOTS = (
     _OPERA,
     _OPERA_GX,
 )
-LOCATIONS = (
+_LEGACY_LOCATIONS = (
     *(
         Location(rf"{root}\{folder}", _CATEGORY)
         for root in _CHROMIUM_ROOTS
@@ -52,6 +55,24 @@ LOCATIONS = (
     *chromium_caches(_OPERA_GX, _CATEGORY),
     *chromium_caches(_OPERA_GX + r"\Default", _CATEGORY),
     Location(r"%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\cache2", _CATEGORY),
+)
+_BROWSERS = (
+    (_CHROMIUM_ROOTS[0], "chrome", "chrome"),
+    (_CHROMIUM_ROOTS[1], "edge", "msedge"),
+    (_CHROMIUM_ROOTS[2], "brave", "brave"),
+    (_CHROMIUM_ROOTS[3], "vivaldi", "vivaldi"),
+    (_OPERA_GX, "opera_gx", "opera"),
+    (_OPERA, "opera", "opera"),
+    (r"%LOCALAPPDATA%\Mozilla\Firefox", "firefox", "firefox"),
+)
+LOCATIONS = (
+    tuple(
+        replace(location, label_key=f"category.browser_{name}", processes=(process,))
+        for location in _LEGACY_LOCATIONS
+        for root, name, process in _BROWSERS
+        if location.path.startswith(root + "\\")
+    )
+    + BROWSER_LOCATIONS
 )
 
 

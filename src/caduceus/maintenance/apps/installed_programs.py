@@ -254,6 +254,9 @@ def uninstall_program(program: InstalledProgram) -> Action:
             return Outcome(0, 0, notice="notice.uninstaller_not_opened")
         if is_installed(program):
             return Outcome(0, 0, notice="notice.program_still_installed")
+        from caduceus.maintenance.free_space.orphan_caches import remember_uninstall
+
+        remember_uninstall(program)
         freed = max(0, free_bytes() - free_before)
         row = Row("category.uninstalled_program", 1, freed, {"name": program.name})
         return Outcome(1, freed, rows=(row,))

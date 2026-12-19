@@ -7,6 +7,7 @@ Cada um devolve um `Menu` com uma opção por linha da tabela.
 """
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from caduceus.analysis.findings import Analysis, Finding, warnings_of
@@ -29,12 +30,29 @@ from caduceus.maintenance.apps.winget_upgrades import (
     update_apps,
 )
 from caduceus.maintenance.disk_usage import DiskUsage, Entry, show_in_explorer
+from caduceus.maintenance.free_space import app_caches, browser_caches
+from caduceus.maintenance.free_space.cleaner import (
+    Location,
+    clean_locations,
+    estimate_locations,
+    idle_locations,
+    preview_locations,
+)
 from caduceus.maintenance.free_space.node_modules import (
     DELETABLE,
     Project,
     ProjectStatus,
     delete_node_modules,
     find_projects,
+)
+from caduceus.maintenance.free_space.orphan_caches import delete_orphans, find_orphans
+from caduceus.maintenance.free_space.personal_files import (
+    DuplicateGroup,
+    delete_duplicates,
+    delete_empty_folders,
+    find_duplicates,
+    find_empty_folders,
+    personal_folders,
 )
 from caduceus.maintenance.free_space.vscode_workspaces import (
     Workspace,
@@ -421,6 +439,134 @@ def vscode_workspaces_menu() -> Menu:
         name_key="node_modules.column.project",
         cells_are_estimates=False,
         batch=lambda marked: _delete_workspaces_item([workspaces[i.label_key] for i in marked]),
+    )
+
+
+def _cache_menu(title: str, locations: Sequence[Location]) -> Menu:
+    groups: dict[str, list[Location]] = {}
+    for location in locations:
+        groups.setdefault(location.label_key, []).append(location)
+    idle = idle_locations(locations)
+
+    def item(key: str, group: list[Location]) -> MenuItem:
+        eligible = [replace(location, processes=()) for location in group if location in idle]
+        return MenuItem(
+            key,
+            description_key="cleanup.cache.item",
+            cells=(estimate_locations(eligible),),
+            preview=preview_menu(lambda: preview_locations(group)),
+        )
+
+    def batch(marked: Sequence[MenuItem]) -> MenuItem:
+        selected = tuple(location for entry in marked for location in groups[entry.label_key])
+        return MenuItem(
+            title,
+            action=lambda report: clean_locations(selected, report),
+            confirm_key="cleanup.selected.confirm",
+        )
+
+    return Menu(
+        title,
+        tuple(item(key, group) for key, group in groups.items()),
+        (("node_modules.column.size", 10),),
+        name_width=42,
+        batch=batch,
+    )
+
+
+def app_caches_menu() -> Menu:
+    return _cache_menu("cleanup.app_cache.title", app_caches.LOCATIONS)
+
+
+def browser_caches_menu() -> Menu:
+    return _cache_menu("cleanup.browser_cache.title", browser_caches.LOCATIONS)
+
+
+def duplicate_files_menu() -> Menu:
+    roots = personal_folders()
+    groups = {
+        f"duplicate:{group.digest}:{group.paths!r}": group for group in find_duplicates(roots)
+    }
+
+    def copies_preview(group: DuplicateGroup) -> Callable[[], Menu]:
+        return preview_menu(lambda: [(path, group.size) for path in group.paths[1:]])
+
+    items = tuple(
+        MenuItem(
+            key,
+            label=group.paths[0].name,
+            description_key="cleanup.duplicate.item",
+            description_values={"path": str(group.paths[0]), "copies": str(len(group.paths) - 1)},
+            cells=(group.reclaimable, str(len(group.paths) - 1)),
+            preview=copies_preview(group),
+        )
+        for key, group in groups.items()
+    )
+    return Menu(
+        "cleanup.duplicate.title",
+        items or (MenuItem("cleanup.selection.none"),),
+        (("node_modules.column.size", 10), ("cleanup.duplicate.copies", 8)),
+        name_key="cleanup.duplicate.keeper",
+        name_width=35,
+        cells_are_estimates=False,
+        batch=lambda marked: MenuItem(
+            "cleanup.duplicates",
+            action=delete_duplicates([groups[item.label_key] for item in marked], roots),
+            confirm_key="cleanup.selected.confirm",
+        ),
+    )
+
+
+def empty_folders_menu() -> Menu:
+    roots = personal_folders()
+    folders = {f"empty:{path}": path for path in find_empty_folders(roots)}
+    items = tuple(
+        MenuItem(
+            key,
+            label=path.name,
+            description_key="cleanup.empty.item",
+            description_values={"path": str(path)},
+            cells=(0,),
+        )
+        for key, path in folders.items()
+    )
+    return Menu(
+        "cleanup.empty.title",
+        items or (MenuItem("cleanup.selection.none"),),
+        (("node_modules.column.size", 10),),
+        name_width=42,
+        cells_are_estimates=False,
+        batch=lambda marked: MenuItem(
+            "cleanup.empty_folders",
+            action=delete_empty_folders([folders[item.label_key] for item in marked], roots),
+            confirm_key="cleanup.selected.confirm",
+        ),
+    )
+
+
+def orphan_caches_menu() -> Menu:
+    orphans = {f"orphan:{orphan.category}": orphan for orphan in find_orphans()}
+    items = tuple(
+        MenuItem(
+            key,
+            label=orphan.evidence.name,
+            description_key="cleanup.orphan.item",
+            description_values={"path": orphan.evidence.install_location},
+            cells=(orphan.size,),
+        )
+        for key, orphan in orphans.items()
+    )
+    return Menu(
+        "cleanup.orphan.title",
+        items or (MenuItem("cleanup.selection.none"),),
+        (("node_modules.column.size", 10),),
+        name_width=42,
+        cells_are_estimates=False,
+        batch=lambda marked: MenuItem(
+            "cleanup.orphan_caches",
+            action=delete_orphans([orphans[item.label_key] for item in marked]),
+            confirm_key="cleanup.selected.confirm",
+        ),
     )
 
 

@@ -15,6 +15,7 @@ from caduceus.maintenance.performance.power_plan import active_plan
 from caduceus.maintenance.performance.scheduled_tasks import list_scheduled_tasks
 from caduceus.maintenance.performance.startup_programs import (
     StartupEntry,
+    StartupSource,
     impact_of,
     is_enabled,
     list_startup_entries,
@@ -30,20 +31,32 @@ def startup_analysis(enabled: Sequence[StartupEntry], tasks: int, plan_key: str)
         key=lambda entry: -(entry.memory_bytes or 0),
     )
     many = len(enabled) >= STARTUP_MANY_PROGRAMS
+    services = sum(entry.source is StartupSource.SERVICE for entry in enabled)
     programs = [
         Finding(
             "analysis.startup.programs",
-            "analysis.count",
+            "analysis.startup.programs.result",
             Status.ATTENTION if many else Status.OK,
-            {"count": str(len(enabled)), "limit": str(STARTUP_MANY_PROGRAMS)},
+            {
+                "count": str(len(enabled)),
+                "limit": str(STARTUP_MANY_PROGRAMS),
+                "programs": str(len(enabled) - services),
+                "services": str(services),
+            },
             reason_key="analysis.reason.startup_many",
+            reference_key="analysis.reference.attention_count",
         ),
         Finding(
             "analysis.startup.high",
             "analysis.count",
             Status.ATTENTION if high else Status.OK,
-            {"count": str(len(high)), "limit": str(STARTUP_HIGH_IMPACT_MB)},
+            {
+                "count": str(len(high)),
+                "limit": str(STARTUP_HIGH_IMPACT_MB),
+                "threshold": STARTUP_HIGH_IMPACT_MB * 1024**2,
+            },
             reason_key="analysis.reason.startup_high",
+            reference_key="analysis.reference.high_memory",
         ),
         *as_children(
             [

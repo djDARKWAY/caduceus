@@ -1,32 +1,44 @@
+import os
+import time
+from pathlib import Path
+
 import pytest
 
-from caduceus.maintenance.actions import Outcome
-from caduceus.maintenance.free_space import app_caches
+from caduceus.maintenance.free_space import app_caches, cleaner
 
 
-def test_open_apps_are_force_closed_before_their_caches_are_cleaned(
+def test_running_apps_are_skipped_and_user_data_is_preserved(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls: list[str] = []
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: {"eadesktop"})
+    root = tmp_path / "EADesktop"
+    cache = root / "cache" / "asset.bin"
+    project = root / "user-data" / "save.dat"
+    for file in (cache, project):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"keep")
+        old = time.time() - 172800
+        os.utime(file, (old, old))
+    locations = tuple(loc for loc in app_caches.LOCATIONS if loc.label_key == "category.app_ea")
+    monkeypatch.setattr(app_caches, "LOCATIONS", locations)
+    assert cleaner.estimate_locations(locations) == 0
+    outcome = app_caches.clean_app_caches(lambda _: None)
+    assert outcome.items == 0 and outcome.failures
+    assert cache.exists() and project.exists()
 
-    def fake_tool(executable: str, arguments: list[str], *_rest: object) -> bool:
-        calls.append(f"{executable} {' '.join(arguments)}")
-        return False
-
-    def fake_clean(*_args: object) -> Outcome:
-        calls.append("clean")
-        return Outcome(0, 0)
-
-    monkeypatch.setattr(app_caches, "run_system_tool", fake_tool)
-    monkeypatch.setattr(app_caches, "clean_locations", fake_clean)
-
-    app_caches.clean_app_caches(lambda _: None)
-
-    assert calls[0].startswith("taskkill.exe /F /IM Discord.exe")
-    assert calls[1] == "clean"
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
+    assert cleaner.estimate_locations(locations) == 4
+    outcome = app_caches.clean_app_caches(lambda _: None)
+    assert outcome.items == 1
+    assert not cache.exists() and project.exists()
 
 
-def test_code_editors_and_game_launchers_are_never_force_closed() -> None:
-    names = {name.lower() for name in app_caches._APP_PROCESSES}
-
-    assert names.isdisjoint({"code.exe", "cursor.exe", "steam.exe", "epicgameslauncher.exe"})
+def test_guarded_locations_are_skipped_when_running_processes_cannot_be_verified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: None)
+    guarded = tuple(location for location in app_caches.LOCATIONS if location.processes)
+    assert guarded
+    assert cleaner.idle_locations(guarded) == ()

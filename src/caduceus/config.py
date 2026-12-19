@@ -23,7 +23,6 @@ PROGRESS_REFRESH_SECONDS = 0.1  # intervalo mínimo entre redesenhos da barra de
 CONFIRM_WIDTH  = 90         # largura do quadro de confirmação, em colunas
 TABLE_MAX_ROWS = 10         # linhas da tabela visíveis de cada vez (as outras deslocam-se)
 MAX_LISTED_PLACES = 3       # locais listados num aviso do resultado (os restantes são contados)
-MAX_LISTED_REASONS = 4      # motivos listados num relatório da análise (os restantes são contados)
 
 # ==============================================================================
 # 3. WINDOW

@@ -9,7 +9,6 @@ import pytest
 
 from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.free_space import (
-    app_caches,
     developer_caches,
     recent_history,
     system_caches,
@@ -104,19 +103,3 @@ def test_no_jump_list_is_touched_because_the_pinned_items_live_in_them(
 
     assert jump_list.exists()
     assert not shortcut.exists()
-
-
-def test_closing_apps_does_not_kill_the_programs_they_opened(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    commands: list[list[str]] = []
-
-    def fake_tool(_executable: str, arguments: list[str], *_rest: object) -> bool:
-        commands.append(arguments)
-        return False
-
-    monkeypatch.setattr(app_caches, "run_system_tool", fake_tool)
-
-    app_caches._close_running_apps(lambda _: None)
-
-    assert "/T" not in commands[0]

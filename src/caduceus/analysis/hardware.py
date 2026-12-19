@@ -24,6 +24,7 @@ _ATTACHED_TO_DESKTOP = 0x1
 _PRIMARY_DEVICE = 0x4
 _CURRENT_SETTINGS = 0xFFFFFFFF  # `ENUM_CURRENT_SETTINGS`, que é -1 sem sinal
 _DEVICE_NUMBER = re.compile(r"(\d+)$")
+_MEMORY_TYPES = {20: "DDR", 21: "DDR2", 24: "DDR3", 26: "DDR4", 34: "DDR5"}
 _SCRIPT = """
 $records = @()
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
@@ -41,7 +42,7 @@ $records += @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
   [pscustomobject]@{
     Kind = 'module'; Slot = "$($_.DeviceLocator)"; Size = [int64]$_.Capacity
     Maker = "$($_.Manufacturer)".Trim(); Part = "$($_.PartNumber)".Trim()
-    Speed = [int]$_.ConfiguredClockSpeed
+    Speed = [int]$_.Speed; Type = [int]$_.SMBIOSMemoryType
   }
 })
 $records += @(Get-CimInstance Win32_PhysicalMemoryArray | ForEach-Object {
@@ -54,6 +55,21 @@ $records += @($monitors | ForEach-Object {
   [pscustomobject]@{
     Kind = 'monitor'; Code = $_.InstanceName.Split('\\')[1]
     Name = [System.Text.Encoding]::ASCII.GetString($letters)
+  }
+})
+$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$records += [pscustomobject]@{
+  Kind = 'board'; Name = "$($board.Manufacturer)"; Model = "$($board.Product)"
+}
+$bios = Get-CimInstance Win32_BIOS
+$records += [pscustomobject]@{
+  Kind = 'bios'; Name = "$($bios.Manufacturer)"; Version = "$($bios.SMBIOSBIOSVersion)"
+  Date = if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') } else { '' }
+}
+$records += @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object {
+  [pscustomobject]@{
+    Kind = 'network'; Name = "$($_.InterfaceDescription)"; State = "$($_.Status)"
+    Speed = "$($_.LinkSpeed)"
   }
 })
 ConvertTo-Json -InputObject $records -Compress
@@ -225,6 +241,7 @@ def _module_finding(record: dict[str, object]) -> Finding:
             "maker": maker,
             "part": part,
             "speed": str(_int(record, "Speed") or "-"),
+            "generation": _MEMORY_TYPES.get(_int(record, "Type"), "RAM"),
         },
     )
 
@@ -241,7 +258,7 @@ def memory_findings(records: list[dict[str, object]]) -> list[Finding]:
         "used": str(len(modules)),
         "slots": str(slots),
         "size": sum(_int(module, "Size") for module in modules),
-        "max": maximum,
+        "max": maximum if maximum else "-",
     }
     summary_key = "analysis.hardware.memory.result" if slots else "analysis.hardware.memory.modules"
     summary = Finding("analysis.hardware.memory", summary_key, values=values)
@@ -274,6 +291,47 @@ def display_findings(displays: list[Display], names: dict[str, str]) -> list[Fin
     return [summary, *as_children(rows)]
 
 
+def machine_findings(records: list[dict[str, object]]) -> list[Finding]:
+    """A placa-mãe, o firmware e os adaptadores físicos pertencem ao inventário de hardware."""
+    findings: list[Finding] = []
+    for record in records:
+        name = _text(record, "Name")
+        kind = record.get("Kind")
+        if kind == "board":
+            findings.append(
+                Finding(
+                    "analysis.system.board",
+                    "analysis.system.board.result",
+                    values={"name": name, "model": _text(record, "Model")},
+                )
+            )
+        elif kind == "bios":
+            findings.append(
+                Finding(
+                    "analysis.system.bios",
+                    "analysis.system.bios.result",
+                    values={
+                        "name": name,
+                        "version": _text(record, "Version"),
+                        "date": _text(record, "Date"),
+                    },
+                )
+            )
+        elif kind == "network":
+            findings.append(
+                Finding(
+                    "analysis.system.network",
+                    "analysis.system.network.result",
+                    values={
+                        "name": name,
+                        "state": _text(record, "State"),
+                        "speed": _text(record, "Speed") if record.get("State") == "Up" else "-",
+                    },
+                )
+            )
+    return findings
+
+
 def hardware_analysis(records: list[dict[str, object]] | None, displays: list[Display]) -> Analysis:
     """O relatório do hardware; `records` é None quando o Windows não deu os dados."""
     if not records:
@@ -288,6 +346,7 @@ def hardware_analysis(records: list[dict[str, object]] | None, displays: list[Di
             [*_processor_findings(records), *_graphics_findings(records)],
             memory_findings(records),
             display_findings(displays, names),
+            machine_findings(records),
         )
     )
 

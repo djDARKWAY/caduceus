@@ -31,8 +31,8 @@ _STANDBY_LABEL = "analysis.memory.standby"
 _MODULES_SCRIPT = """
 $records = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
   [pscustomobject]@{
-    Kind = 'module'; Size = [int64]$_.Capacity; Rated = [int]$_.Speed
-    Configured = [int]$_.ConfiguredClockSpeed; Type = [int]$_.SMBIOSMemoryType
+    Kind = 'module'; Slot = "$($_.DeviceLocator)"
+    Rated = [int]$_.Speed; Configured = [int]$_.ConfiguredClockSpeed
   }
 })
 $records += @(Get-CimInstance Win32_PageFileUsage | ForEach-Object {
@@ -41,8 +41,6 @@ $records += @(Get-CimInstance Win32_PageFileUsage | ForEach-Object {
 })
 ConvertTo-Json -InputObject $records -Compress
 """
-# O código que a BIOS dá ao tipo de memória (`SMBIOSMemoryType`)
-_MEMORY_TYPES = {20: "DDR", 21: "DDR2", 24: "DDR3", 26: "DDR4", 34: "DDR5"}
 
 
 class _MemoryStatus(ctypes.Structure):
@@ -72,7 +70,7 @@ def _physical_memory() -> tuple[int, int] | None:
     return int(status.total_physical), int(status.available_physical)
 
 
-def memory_use_status(percent: int) -> Status:
+def memory_use_status(percent: float) -> Status:
     if percent >= MEMORY_USE_PROBLEM_PERCENT:
         return Status.PROBLEM
     if percent >= MEMORY_USE_ATTENTION_PERCENT:
@@ -85,15 +83,24 @@ def _use_finding(physical: tuple[int, int] | None) -> Finding:
         return Finding("analysis.memory.used", _UNREADABLE, Status.UNCHECKED)
     total, available = physical
     used = total - available
-    percent = used * 100 // total
+    percent = (used * 1000 // total) / 10
     status = memory_use_status(percent)
     limit = MEMORY_USE_PROBLEM_PERCENT if status is Status.PROBLEM else MEMORY_USE_ATTENTION_PERCENT
     return Finding(
         "analysis.memory.used",
         "analysis.memory.used.result",
         status,
-        {"used": used, "total": total, "percent": str(percent), "limit": str(limit)},
+        {
+            "used": used,
+            "total": total,
+            "available": available,
+            "percent": f"{percent:g}",
+            "limit": str(limit),
+            "attention": str(MEMORY_USE_ATTENTION_PERCENT),
+            "problem": str(MEMORY_USE_PROBLEM_PERCENT),
+        },
         reason_key="analysis.reason.memory_use",
+        reference_key="analysis.reference.high_percent",
     )
 
 
@@ -111,29 +118,39 @@ def _int(record: dict[str, object], key: str) -> int:
 
 
 def modules_finding(records: list[dict[str, object]]) -> Finding | None:
-    """Os módulos de memória (quantos, geração e velocidade). Trabalhar abaixo da velocidade que
-    os módulos indicam costuma ser o perfil XMP ou EXPO desligado na BIOS. None se não há dados."""
+    """Compara cada módulo com a sua própria velocidade nominal; o inventário fica em Hardware."""
     modules = [record for record in records if record.get("Kind") == "module"]
     if not modules:
         return None
-    configured = min(_int(module, "Configured") for module in modules)
-    rated = max(_int(module, "Rated") for module in modules)
-    generation = _MEMORY_TYPES.get(_int(modules[0], "Type"), "RAM")
-    slower = 0 < configured < rated
+    speeds = [
+        (_int(module, "Configured"), _int(module, "Rated"), str(module.get("Slot") or "-"))
+        for module in modules
+    ]
+    known = [(actual, rated, slot) for actual, rated, slot in speeds if actual > 0 and rated > 0]
+    if not known:
+        return Finding("analysis.memory.modules", _UNREADABLE, Status.UNCHECKED)
+    configured, rated, slot = min(known, key=lambda pair: pair[0] / pair[1])
+    slower = configured < rated
+    status = (
+        Status.ATTENTION
+        if slower
+        else (Status.OK if len(known) == len(speeds) else Status.UNCHECKED)
+    )
     values: dict[str, int | str] = {
-        "count": str(len(modules)),
-        "size": _int(modules[0], "Size"),
-        "generation": generation,
-        "speed": str(configured or rated),
+        "speed": str(configured),
         "rated": str(rated),
         "limit": str(rated),
+        "checked": str(len(known)),
+        "total": str(len(modules)),
+        "slot": slot,
     }
     return Finding(
         "analysis.memory.modules",
-        "analysis.memory.modules.slower" if slower else "analysis.memory.modules.result",
-        Status.ATTENTION if slower else None,
+        "analysis.memory.modules.result",
+        status,
         values,
         reason_key="analysis.reason.memory_speed",
+        reference_key="analysis.reference.rated_speed",
     )
 
 
@@ -160,12 +177,18 @@ def memory_analysis(
     """O relatório da memória; `by_program` é a memória em uso por caminho do executável e
     `hardware` os módulos e o ficheiro de paginação (None se não se leram)."""
     use = _use_finding(physical)
-    largest = sorted(by_program.items(), key=lambda pair: -pair[1])[:_TOP_PROGRAMS]
+    largest = (
+        sorted(by_program.items(), key=lambda pair: -pair[1])[:_TOP_PROGRAMS]
+        if use.needs_action
+        else []
+    )
     modules = modules_finding(hardware or [])
-    if hardware is None:
-        hardware_findings = [Finding("analysis.memory.modules", _UNREADABLE, Status.UNCHECKED)]
-    else:
-        hardware_findings = [*([modules] if modules else []), pagefile_finding(hardware)]
+    hardware_findings = [
+        modules or Finding("analysis.memory.modules", _UNREADABLE, Status.UNCHECKED),
+        pagefile_finding(hardware)
+        if hardware is not None
+        else Finding("analysis.memory.pagefile", _UNREADABLE, Status.UNCHECKED),
+    ]
     programs = [
         Finding(
             "analysis.memory.program",
@@ -184,10 +207,11 @@ def memory_analysis(
 
 def analyze_memory(report: Report) -> Outcome:
     report(Step("analysis.memory.step", 0, 0))
+    physical = _physical_memory()
     analysis = memory_analysis(
-        _physical_memory(),
+        physical,
         standby_memory_bytes(),
-        memory_by_executable(),
+        memory_by_executable() if _use_finding(physical).needs_action else {},
         is_admin(),
         json_records(run_powershell(_MODULES_SCRIPT)),
     )

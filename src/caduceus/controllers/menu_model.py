@@ -101,6 +101,7 @@ class Menu:
     title: str | None = None
     unavailable_key: str = "blocked.unavailable"
     batch: Callable[[Sequence[MenuItem]], MenuItem] | None = None
+    defer_submenu_batches: bool = False  # as escolhas nos submenus juntam-se à seleção deste menu
 
 
 def item_label(texts: Mapping[str, str], item: MenuItem) -> str:

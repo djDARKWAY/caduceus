@@ -22,8 +22,10 @@ from caduceus.config import CLEANUP_MIN_AGE_HOURS
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.admin import is_admin
 from caduceus.maintenance.log import record_deleted
+from caduceus.maintenance.powershell import json_records, run_powershell
 
 _SECONDS_PER_HOUR = 3600
+_LINK_OR_OFFLINE = 0x400 | 0x1000 | 0x40000 | 0x400000
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,34 @@ class Location:
     needs_admin: bool = False
     files_only: bool = False
     keep: tuple[str, ...] = ()  # nomes que nunca se apagam (sem distinguir maiúsculas)
+    processes: tuple[str, ...] = ()  # só se limpa com estas aplicações fechadas
+
+
+def running_process_names() -> set[str] | None:
+    records = json_records(
+        run_powershell(
+            "$ErrorActionPreference = 'Stop'; "
+            "ConvertTo-Json -InputObject @(Get-Process | Select-Object ProcessName) -Compress"
+        )
+    )
+    if records is None:
+        return None
+    return {str(record.get("ProcessName", "")).casefold() for record in records}
+
+
+def idle_locations(locations: Sequence[Location]) -> tuple[Location, ...]:
+    if not any(location.processes for location in locations):
+        return tuple(locations)
+    running = running_process_names()
+    return tuple(
+        location
+        for location in locations
+        if not location.processes
+        or (
+            running is not None
+            and not any(name.casefold() in running for name in location.processes)
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -61,7 +91,7 @@ def _delete_file(path: Path) -> bool:
 
 
 def _remove_file(path: Path, info: os.stat_result, cutoff: float | None) -> _Stats:
-    if _too_recent(info, cutoff):
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1 or _too_recent(info, cutoff):
         return _Stats()
     if _delete_file(path):
         return _Stats(items=1, bytes_freed=info.st_size)
@@ -84,11 +114,16 @@ def _remove_directory(path: Path, cutoff: float | None) -> _Stats:
 
 def _remove_entry(entry: os.DirEntry[str], cutoff: float | None) -> _Stats:
     try:
-        if entry.is_symlink() or entry.is_junction():
+        info = entry.stat(follow_symlinks=False)
+        if (
+            entry.is_symlink()
+            or entry.is_junction()
+            or getattr(info, "st_file_attributes", 0) & _LINK_OR_OFFLINE
+        ):
             return _Stats()
-        if entry.is_dir(follow_symlinks=False):
+        if stat.S_ISDIR(info.st_mode):
             return _remove_directory(Path(entry.path), cutoff)
-        return _remove_file(Path(entry.path), entry.stat(follow_symlinks=False), cutoff)
+        return _remove_file(Path(entry.path), info, cutoff)
     except OSError:
         return _Stats()
 
@@ -96,7 +131,7 @@ def _remove_entry(entry: os.DirEntry[str], cutoff: float | None) -> _Stats:
 def _remove(path: Path, cutoff: float | None) -> _Stats:
     """Apaga uma entrada do local (um ficheiro ou uma pasta com tudo o que tem dentro)."""
     try:
-        if path.is_symlink() or path.is_junction():
+        if _is_behind_a_link(path):
             return _Stats()
         if path.is_dir():
             return _remove_directory(path, cutoff)
@@ -114,7 +149,12 @@ def _cutoff(location: Location, now: float) -> float | None:
 def _is_behind_a_link(folder: Path) -> bool:
     """Verdadeiro se a pasta, ou uma das que a contêm, é um atalho ou junção: o que lá está
     pertence a outro sítio, e quem os pode criar pode apontá-los para fora do local de limpeza."""
-    return any(path.is_symlink() or path.is_junction() for path in (folder, *folder.parents))
+    return any(
+        path.is_symlink()
+        or path.is_junction()
+        or getattr(path.lstat(), "st_file_attributes", 0) & _LINK_OR_OFFLINE
+        for path in (folder, *folder.parents)
+    )
 
 
 def _too_recent(info: os.stat_result, cutoff: float | None) -> bool:
@@ -123,11 +163,17 @@ def _too_recent(info: os.stat_result, cutoff: float | None) -> bool:
 
 def _entry_size(entry: os.DirEntry[str], cutoff: float | None) -> int:
     try:
-        if entry.is_symlink() or entry.is_junction():
-            return 0
-        if entry.is_dir(follow_symlinks=False):
-            return _directory_size(entry.path, cutoff)
         info = entry.stat(follow_symlinks=False)
+        if (
+            entry.is_symlink()
+            or entry.is_junction()
+            or getattr(info, "st_file_attributes", 0) & _LINK_OR_OFFLINE
+        ):
+            return 0
+        if stat.S_ISDIR(info.st_mode):
+            return _directory_size(entry.path, cutoff)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+            return 0
     except OSError:
         return 0  # o que não se consegue ler não conta para a estimativa
     return 0 if _too_recent(info, cutoff) else info.st_size
@@ -144,11 +190,17 @@ def _directory_size(path: str, cutoff: float | None) -> int:
 def folder_size(path: Path, cutoff: float | None = None) -> int:
     """Bytes de um ficheiro ou pasta, só de leitura e sem seguir atalhos nem junções."""
     try:
-        if path.is_symlink() or path.is_junction():
-            return 0
-        if path.is_dir():
-            return _directory_size(str(path), cutoff)
         info = path.lstat()
+        if (
+            path.is_symlink()
+            or path.is_junction()
+            or getattr(info, "st_file_attributes", 0) & _LINK_OR_OFFLINE
+        ):
+            return 0
+        if stat.S_ISDIR(info.st_mode):
+            return _directory_size(str(path), cutoff)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+            return 0
     except OSError:
         return 0
     return 0 if _too_recent(info, cutoff) else info.st_size
@@ -166,7 +218,7 @@ def _roots(location: Location) -> list[Path]:
 
 # As pastas de cache que as aplicações baseadas no Chromium guardam dentro de cada perfil. A `Code
 # Cache` já inclui a `Code Cache\js`
-_CHROMIUM_CACHE_FOLDERS = ("Cache", "Code Cache", "GPUCache", r"Service Worker\CacheStorage")
+_CHROMIUM_CACHE_FOLDERS = ("Cache", "Code Cache", "GPUCache")
 
 
 def chromium_caches(profile_folder: str, label_key: str) -> tuple[Location, ...]:
@@ -181,7 +233,7 @@ def estimate_locations(locations: Sequence[Location]) -> int:
     admin = is_admin()
     now = time.time()
     total = 0
-    for location in locations:
+    for location in idle_locations(locations):
         if location.needs_admin and not admin:
             continue
         cutoff = _cutoff(location, now)
@@ -199,7 +251,7 @@ def preview_locations(locations: Sequence[Location]) -> list[tuple[Path, int]]:
     admin = is_admin()
     now = time.time()
     found: dict[Path, int] = {}
-    for location in locations:
+    for location in idle_locations(locations):
         if location.needs_admin and not admin:
             continue
         cutoff = _cutoff(location, now)
@@ -257,7 +309,14 @@ def clean_locations(locations: Sequence[Location], report: Report) -> Outcome:
     work: list[tuple[Path, float | None, str]] = []
     totals: dict[str, _Stats] = {}
     admin_categories: set[str] = set()
+    idle = idle_locations(locations)
     for location in locations:
+        if location not in idle:
+            for root in _roots(location):
+                with contextlib.suppress(OSError):
+                    if root.is_dir():
+                        failures.append(str(root))
+            continue
         cutoff = _cutoff(location, now)
         for root in _roots(location):
             try:

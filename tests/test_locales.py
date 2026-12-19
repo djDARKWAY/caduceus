@@ -66,9 +66,9 @@ def test_every_text_the_screens_use_exists(language: str) -> None:
     used |= {
         "app.tagline",
         "notice.not_available",
+        "notice.caduceus_update",
         "cleanup.recycle_bin.step",
         "cleanup.cleaning.step",
-        "cleanup.closing_apps.step",
         "action.step",
         "estimate.step",
         "setting.on",
