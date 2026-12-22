@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from caduceus.config import WINGET_CACHE_SECONDS, WINGET_TIMEOUT_SECONDS
 from caduceus.maintenance.actions import Action, Outcome, Report, Row
+from caduceus.maintenance.cancellation import run_process
 from caduceus.maintenance.system_tool import run_system_tool
 
 _LIST_ARGUMENTS = ("upgrade", "--accept-source-agreements", "--disable-interactivity")
@@ -81,12 +82,10 @@ def list_upgradable() -> list[UpgradableApp] | None:
     if winget is None:
         return None
     try:
-        result = subprocess.run(
+        result = run_process(
             [winget, *_LIST_ARGUMENTS],
-            capture_output=True,
             timeout=WINGET_TIMEOUT_SECONDS,
             creationflags=subprocess.CREATE_NO_WINDOW,
-            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

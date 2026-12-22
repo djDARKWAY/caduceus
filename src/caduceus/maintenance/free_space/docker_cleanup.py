@@ -7,6 +7,7 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
+from caduceus.maintenance.cancellation import run_process
 from caduceus.maintenance.system_tool import free_bytes
 
 _DAYS = 30
@@ -31,16 +32,14 @@ def _docker(arguments: list[str], host: str | None = None, timeout: int = 20) ->
         for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "BUILDX_BUILDER"):
             environment.pop(key, None)
     try:
-        result = subprocess.run(
+        result = run_process(
             [executable, *(["--host", host] if host else []), *arguments],
-            capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
             creationflags=subprocess.CREATE_NO_WINDOW,
             env=environment,
-            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

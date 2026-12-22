@@ -28,6 +28,7 @@ from caduceus.controllers.tables import (
     drives_usage_menu,
     duplicate_files_menu,
     empty_folders_menu,
+    free_resources_menu,
     node_modules_menu,
     orphan_caches_menu,
     preview_menu,
@@ -86,7 +87,6 @@ from caduceus.maintenance.free_space.temp_and_logs import (
     estimate_temp_and_logs,
 )
 from caduceus.maintenance.log import open_logs
-from caduceus.maintenance.performance.free_standby import free_standby_memory
 from caduceus.maintenance.performance.power_plan import (
     active_plan,
     balanced_is_active,
@@ -300,10 +300,9 @@ PERFORMANCE_MENU = Menu(
         ),
         MenuItem(
             "performance.free_standby",
-            action=free_standby_memory,
+            submenu_loader=free_resources_menu,
             description_key="performance.free_standby.description",
-            admin=AdminNeed.ALL,
-            instant=True,
+            admin=AdminNeed.SOME,
         ),
         MenuItem(
             "performance.optimize_drives",

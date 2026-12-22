@@ -15,6 +15,7 @@ from collections.abc import Mapping
 
 from caduceus.config import POWERSHELL_TIMEOUT_SECONDS
 from caduceus.maintenance.actions import Report
+from caduceus.maintenance.cancellation import run_process
 from caduceus.maintenance.system_tool import run_system_tool
 
 POWERSHELL_FROM_SYSTEM32 = r"WindowsPowerShell\v1.0\powershell.exe"
@@ -30,12 +31,10 @@ def run_powershell(script: str) -> str | None:
     """O que o script escreveu, ou None se o PowerShell não existe, demorou demais ou falhou."""
     executable = os.path.join(os.path.expandvars(r"%WINDIR%\System32"), POWERSHELL_FROM_SYSTEM32)
     try:
-        result = subprocess.run(
+        result: subprocess.CompletedProcess[bytes] = run_process(
             [executable, *_arguments(script)],
-            capture_output=True,
             timeout=POWERSHELL_TIMEOUT_SECONDS,
             creationflags=subprocess.CREATE_NO_WINDOW,
-            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

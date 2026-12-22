@@ -425,6 +425,19 @@ def _reload(navigation: Navigation) -> Navigation:
     return _move(reloaded, 1) if is_blocked(reloaded, reloaded.item) else reloaded
 
 
+def cancel_loading(navigation: Navigation) -> Navigation:
+    """O ecrã depois de cancelar o carregamento de uma lista: o mesmo de antes, exceto quando a
+    lista se voltava a criar depois de uma ação. Essa ficou desatualizada, por isso sai-se dela."""
+    if navigation.outcome is None and navigation.notice is None:
+        return navigation
+    table_level = _table_level(navigation)
+    if table_level is None:
+        return navigation
+    while len(navigation.menus) > table_level:
+        navigation = _back(navigation)
+    return replace(navigation, outcome=None, notice=None)
+
+
 def _answer_confirmation(navigation: Navigation, key: Key) -> Navigation:
     if key is Key.ENTER:
         action = _action_for(navigation, navigation.chosen)

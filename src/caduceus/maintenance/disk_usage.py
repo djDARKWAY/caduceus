@@ -16,6 +16,7 @@ from pathlib import Path
 
 from caduceus.config import EXPLORER_EXE
 from caduceus.maintenance.actions import Action, Outcome, Report, Step
+from caduceus.maintenance.cancellation import checkpoint
 from caduceus.maintenance.free_space.recycle_bin import fixed_drives
 
 _WORKERS = 8
@@ -47,6 +48,7 @@ class DiskUsage:
         self._lock = threading.Lock()
 
     def _measure(self, path: str, sizes: dict[str, int]) -> int:
+        checkpoint()
         total = files = 0
         folders: list[str] = []
         try:
@@ -100,6 +102,7 @@ class DiskUsage:
                 pending = set(running)
                 while pending:
                     _done, pending = wait(pending, timeout=_REPORT_SECONDS)
+                    checkpoint()
                     values = {"files": f"{self._files:,}".replace(",", " ")}
                     finished = len(running) - len(pending)
                     report(Step("disk_usage.step", finished, len(running), values))

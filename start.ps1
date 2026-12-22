@@ -9,6 +9,58 @@ param([switch]$PrepareOnly)
 $ErrorActionPreference = 'Stop'
 $script:startupLog = $null
 
+function Test-Administrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Set-StartupWindow {
+    # A preparacao usa logo o tamanho da aplicacao (o do config.py) e o fundo preto
+    if ($PrepareOnly -or [Console]::IsOutputRedirected) {
+        return
+    }
+    try {
+        $background = [int]$Host.UI.RawUI.BackgroundColor
+        if ($Host.UI.SupportsVirtualTerminal -and $background -ge 0) {
+            # O azul do PowerShell e uma cor da paleta desta janela. Redefini-la tambem serve a
+            # aplicacao, que usa a cor de fundo por omissao. As sequencias trocam o vermelho e o azul
+            $color = ($background -band 10) -bor (($background -band 1) -shl 2) -bor (($background -band 4) -shr 2)
+            $escape = [char]27
+            [Console]::Write("$escape]4;$color;rgb:00/00/00$escape\$escape]11;rgb:00/00/00$escape\")
+        }
+        # O Windows Terminal nao deixa os programas mudar o tamanho da janela
+        if (-not $env:WT_SESSION) {
+            $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\caduceus\config.py') -Raw
+            if ($config -match 'WINDOW_COLUMNS\s*=\s*(\d+)') {
+                $columns = $Matches[1]
+                if ($config -match 'WINDOW_LINES\s*=\s*(\d+)') {
+                    & "$env:SystemRoot\System32\mode.com" con: "cols=$columns" "lines=$($Matches[1])" > $null
+                }
+            }
+        }
+    }
+    catch {
+        Write-Warning "Nao foi possivel ajustar a janela. $($_.Exception.Message)"
+    }
+}
+
+Set-StartupWindow
+
+if (-not $PrepareOnly -and -not (Test-Administrator)) {
+    try {
+        Write-Host '[Caduceus] A pedir privilegios de administrador...'
+        $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $PSCommandPath))
+        $process = Start-Process -FilePath $powershell -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -Verb RunAs -Wait -PassThru
+        exit $process.ExitCode
+    }
+    catch {
+        Write-Warning "Nao foi possivel iniciar o Caduceus como administrador. $($_.Exception.Message)"
+        exit 1
+    }
+}
+
 function Initialize-StartupLog {
     try {
         $folder = Join-Path $env:LOCALAPPDATA 'Caduceus\logs'

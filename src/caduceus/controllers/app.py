@@ -5,14 +5,15 @@ Liga as peças: lê uma tecla, atualiza a navegação e redesenha, até o utiliz
 com ação corre logo ao ser escolhida, com a barra de progresso, e o resultado aparece no fim. As
 listas que demoram a criar mostram o carregamento, e os menus com estimativas calculam-nas ao abrir
 (e a da ação que acabou de correr), também com a barra de progresso. Enquanto algo corre nenhum
-controlo funciona: as teclas carregadas são descartadas e o Ctrl+C é ignorado. As definições
-mudadas pelo utilizador guardam-se logo.
+controlo funciona, exceto o BACKSPACE, que cancela o que só lê (carregamentos, estimativas,
+análises e a medição dos discos): o que apaga ou muda o PC vai até ao fim. O Ctrl+C é ignorado. As
+definições mudadas pelo utilizador guardam-se logo.
 """
 
 import signal
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import replace
 
 from rich.console import Console
@@ -20,11 +21,12 @@ from rich.live import Live
 
 from caduceus.analysis.ignored import load_ignored, save_ignored
 from caduceus.config import PROGRESS_REFRESH_SECONDS
-from caduceus.controllers.keys import Key, discard_pending_keys, read_key
+from caduceus.controllers.keys import Key, cancel_requested, discard_pending_keys, read_key
 from caduceus.controllers.menu_model import MenuItem, item_label
 from caduceus.controllers.navigation import (
     SETTINGS_NOT_SAVED_NOTICE,
     Navigation,
+    cancel_loading,
     complete,
     finish_estimates,
     loads_menu,
@@ -32,6 +34,7 @@ from caduceus.controllers.navigation import (
 )
 from caduceus.maintenance.actions import Action, Outcome, Step
 from caduceus.maintenance.admin import is_admin
+from caduceus.maintenance.cancellation import Cancelled, cancellable
 from caduceus.maintenance.free_space.durations import load_durations, save_durations
 from caduceus.maintenance.log import logged
 from caduceus.settings import load_settings, save_settings
@@ -54,12 +57,21 @@ def _press(display: Live, texts: Texts, navigation: Navigation, key: Key) -> Nav
     if not loads_menu(navigation, key):
         return press(navigation, key)
     with _no_controls():
-        show_progress(display, texts, navigation, Step("loading.step", 0, 0))
-        return press(navigation, key)
+        try:
+            with cancellable(cancel_requested):
+                step = Step("loading.step", 0, 0)
+                show_progress(display, texts, navigation, step, can_cancel=True)
+                return press(navigation, key)
+        except Cancelled:
+            return cancel_loading(navigation)
+
+
+def _only_reads(item: MenuItem) -> bool:
+    return item.read_only or item.label_key.startswith("analysis.")
 
 
 def _with_log(texts: Texts, item: MenuItem, action: Action) -> Action:
-    if item.read_only or item.label_key.startswith("analysis."):
+    if _only_reads(item):
         return action
     return logged(item_label(texts, item), action)
 
@@ -76,6 +88,7 @@ def _run_action(display: Live, texts: Texts, navigation: Navigation) -> Navigati
     if navigation.running is None:
         return navigation
     item = navigation.chosen
+    can_cancel = _only_reads(item)
     last_shown = 0.0
 
     def report(step: Step) -> None:
@@ -83,13 +96,18 @@ def _run_action(display: Live, texts: Texts, navigation: Navigation) -> Navigati
         now = time.monotonic()
         if now - last_shown >= PROGRESS_REFRESH_SECONDS:
             last_shown = now
-            show_progress(display, texts, navigation, step)
+            show_progress(display, texts, navigation, step, can_cancel=can_cancel)
 
     with _no_controls():
-        show_progress(display, texts, navigation, Step("action.step", 0, 0))
-        started = time.monotonic()
-        outcome = _with_log(texts, item, navigation.running)(report)
-        measured = _measured(item, outcome, time.monotonic() - started)
+        try:
+            with cancellable(cancel_requested) if can_cancel else nullcontext():
+                step = Step("action.step", 0, 0)
+                show_progress(display, texts, navigation, step, can_cancel=can_cancel)
+                started = time.monotonic()
+                outcome = _with_log(texts, item, navigation.running)(report)
+                measured = _measured(item, outcome, time.monotonic() - started)
+        except Cancelled:
+            return replace(navigation, running=None)
     if measured:
         save_durations(measured)
         navigation = replace(navigation, durations=load_durations())
@@ -104,11 +122,12 @@ def _run_estimates(display: Live, texts: Texts, navigation: Navigation) -> Navig
         for item in navigation.menu.items
         if item.label_key in navigation.to_estimate and item.estimate is not None
     ]
-    estimates: dict[str, int | None] = {}
-    with _no_controls():
+    # Ao cancelar, o que falta fica sem estimativa (nunca com a de antes da limpeza)
+    estimates: dict[str, int | None] = dict.fromkeys(label_key for label_key, _ in pending)
+    with _no_controls(), suppress(Cancelled), cancellable(cancel_requested):
         for done, (label_key, estimate) in enumerate(pending):
             step = Step("estimate.step", done, len(pending), {"name": texts[label_key]})
-            show_progress(display, texts, navigation, step)
+            show_progress(display, texts, navigation, step, can_cancel=True)
             estimates[label_key] = estimate()
     return finish_estimates(navigation, estimates)
 

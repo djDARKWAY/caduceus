@@ -21,6 +21,10 @@ class AdminNeed(Enum):
     ALL = "admin.all"
 
 
+class Percent(int):
+    """Uma célula de uma tabela que se mostra como percentagem (e se ordena como número)."""
+
+
 @dataclass(frozen=True)
 class Shortcut:
     """Um atalho do relatório de uma opção: carregar a tecla leva logo a outro menu, descrito pelas
@@ -102,6 +106,7 @@ class Menu:
     unavailable_key: str = "blocked.unavailable"
     batch: Callable[[Sequence[MenuItem]], MenuItem] | None = None
     defer_submenu_batches: bool = False  # as escolhas nos submenus juntam-se à seleção deste menu
+    batch_hint: str = "hint.delete"  # o que o ENTER faz às linhas marcadas
 
 
 def item_label(texts: Mapping[str, str], item: MenuItem) -> str:

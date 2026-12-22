@@ -3,6 +3,7 @@ from uuid import UUID
 
 import pytest
 
+from caduceus.controllers import tables
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menus import PERFORMANCE_MENU
 from caduceus.controllers.navigation import Navigation, column_count, complete, loads_menu, press
@@ -84,22 +85,27 @@ def test_a_plan_other_than_balanced_or_high_is_shown_as_other(
     assert power_plan.active_plan() == "performance.power_plan.other"
 
 
-def test_standby_memory_still_shows_the_ram_gain_for_an_instant_action(
+def test_nothing_is_freed_before_the_user_marks_it_and_confirms(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     measurements = iter((2 * 1024**2, 10 * 1024**2))
     monkeypatch.setattr(free_standby, "is_admin", lambda: True)
     monkeypatch.setattr(free_standby, "_free_memory_bytes", lambda: next(measurements))
     monkeypatch.setattr(free_standby, "_purge_standby", lambda: True)
-    running = press(performance_option("performance.free_standby"), Key.ENTER)
-    assert running.item.instant and running.running is not None
+    monkeypatch.setattr(tables, "find_background_processes", list)
+    monkeypatch.setattr(tables, "standby_memory_bytes", lambda: 4 * 1024**2)
+    listed = press(performance_option("performance.free_standby"), Key.ENTER)
+    assert listed.menu.title_key == "performance.processes.title"
+    assert press(listed, Key.ENTER) == listed  # sem nada marcado não há o que confirmar
 
+    confirming = press(press(listed, Key.SPACE), Key.ENTER)
+    assert confirming.confirming and confirming.running is None
+    running = press(confirming, Key.ENTER)
+    assert running.running is not None
     done = complete(running, running.running(lambda _: None))
 
     assert done.outcome is not None
     assert done.outcome.bytes_freed == 8 * 1024**2
-    assert done.outcome.freed_key == "performance.free_standby.gain"
-    assert not done.outcome.items_counted
 
 
 def test_standby_memory_without_administrator_does_not_touch_memory(

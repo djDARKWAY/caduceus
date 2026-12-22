@@ -57,6 +57,14 @@ def discard_pending_keys() -> None:
         msvcrt.getwch()
 
 
+def cancel_requested() -> bool:
+    """Se o BACKSPACE foi carregado enquanto algo corria; descarta as outras teclas."""
+    while msvcrt.kbhit():
+        if read_key() is Key.BACK:
+            return True
+    return False
+
+
 def read_key() -> Key:
     char = msvcrt.getwch()
     if char in ("\x00", "\xe0"):

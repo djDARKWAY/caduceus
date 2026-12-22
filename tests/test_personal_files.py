@@ -1,9 +1,34 @@
 import os
+import stat
 from pathlib import Path
 
 import pytest
 
 from caduceus.maintenance.free_space import personal_files
+
+
+def test_hidden_system_drive_root_does_not_exclude_personal_folders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drive = Path("C:/")
+    desktop = drive / "Users" / "Example" / "Desktop"
+    hidden = desktop / "Hidden"
+
+    def lstat(path: Path) -> os.stat_result:
+        attributes = stat.FILE_ATTRIBUTE_DIRECTORY
+        if path in (drive, hidden):
+            attributes |= stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM
+        return os.stat_result(
+            (stat.S_IFDIR, 0, 0, 1, 0, 0, 0, 0, 0, 0),
+            {"st_file_attributes": attributes},
+        )
+
+    monkeypatch.setattr(Path, "lstat", lstat)
+    monkeypatch.setattr(Path, "is_symlink", lambda _: False)
+    monkeypatch.setattr(Path, "is_junction", lambda _: False)
+
+    assert personal_files._safe_path(desktop)
+    assert not personal_files._safe_path(hidden)
 
 
 @pytest.fixture
@@ -19,29 +44,61 @@ def personal_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             if part == root or root in part.parents
         )
 
+    safe_info = personal_files._safe_info
+
+    def info(path: Path, *, allow_hidden: bool = False) -> os.stat_result | None:
+        # As pastas acima da raiz de teste (o AppData vem oculto) não são o que se testa
+        return safe_info(path, allow_hidden=allow_hidden or path in root.parents)
+
     monkeypatch.setattr(personal_files, "_safe_path", safe)
+    monkeypatch.setattr(personal_files, "_safe_info", info)
+    monkeypatch.setattr(personal_files, "_program_folders", lambda: frozenset())
     return root
 
 
-def test_identical_contents_across_names_keep_one_file(personal_root: Path) -> None:
-    a = personal_root / "a.txt"
-    b = personal_root / "renamed.bin"
-    c = personal_root / "c.txt"
-    for path in (a, b):
+def test_copies_with_the_same_name_keep_the_original(personal_root: Path) -> None:
+    other = personal_root / "album"
+    other.mkdir()
+    original = personal_root / "photo.jpg"
+    copies = [personal_root / "photo (1).jpg", personal_root / "photo - Cópia.jpg"]
+    copies.append(other / "photo.jpg")
+    for path in (original, *copies):
         path.write_bytes(b"identical")
-    c.write_bytes(b"different")
+    different = personal_root / "photo (2).jpg"
+    different.write_bytes(b"different")
+
     groups = personal_files.find_duplicates([personal_root])
+
     assert len(groups) == 1
-    assert groups[0].paths == (a, b)
-    assert groups[0].reclaimable == 9
+    assert set(groups[0].paths) == {original, *copies}
+    assert groups[0].paths[0] not in copies[:2]
     outcome = personal_files.delete_duplicates(groups, [personal_root])(lambda _: None)
-    assert outcome.items == 1 and outcome.bytes_freed == 9
-    assert a.read_bytes() == b"identical" and not b.exists()
-    assert c.read_bytes() == b"different"
+    assert outcome.items == 3 and outcome.bytes_freed == 27
+    assert groups[0].paths[0].read_bytes() == b"identical"
+    assert different.read_bytes() == b"different"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("holiday.jpg", "wedding.jpg"),  # mesmo conteúdo, nomes diferentes
+        ("Patcher.fst", "new/Patcher.fst"),  # dados de uma aplicação
+        ("Accessory.bin", "new/Accessory.bin"),
+    ],
+)
+def test_files_that_only_share_bytes_are_not_duplicates(
+    personal_root: Path, first: str, second: str
+) -> None:
+    for name in (first, second):
+        path = personal_root / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"identical")
+
+    assert personal_files.find_duplicates([personal_root]) == []
 
 
 def test_changes_after_scan_prevent_deletion(personal_root: Path) -> None:
-    a, b = (personal_root / name for name in ("a", "b"))
+    a, b = (personal_root / name for name in ("a.jpg", "a (1).jpg"))
     a.write_bytes(b"same")
     b.write_bytes(b"same")
     groups = personal_files.find_duplicates([personal_root])
@@ -51,19 +108,19 @@ def test_changes_after_scan_prevent_deletion(personal_root: Path) -> None:
 
 
 def test_hardlinks_and_project_files_are_excluded(personal_root: Path) -> None:
-    a = personal_root / "a"
+    a = personal_root / "a.jpg"
     a.write_bytes(b"same")
-    os.link(a, personal_root / "hardlink")
-    (personal_root / "b").write_bytes(b"same")
+    os.link(a, personal_root / "a (1).jpg")
+    (personal_root / "a (2).jpg").write_bytes(b"same")
     project = personal_root / "project"
     project.mkdir()
     (project / "package.json").write_text("{}")
-    (project / "c").write_bytes(b"same")
+    (project / "a.jpg").write_bytes(b"same")
     assert personal_files.find_duplicates([personal_root]) == []
 
 
 def test_alternate_data_streams_are_preserved(personal_root: Path) -> None:
-    a, b = (personal_root / name for name in ("a", "b"))
+    a, b = (personal_root / name for name in ("a.jpg", "a (1).jpg"))
     a.write_bytes(b"same")
     b.write_bytes(b"same")
     stream = Path(str(b) + ":extra")
@@ -75,19 +132,39 @@ def test_alternate_data_streams_are_preserved(personal_root: Path) -> None:
     assert stream.read_bytes() == b"unique"
 
 
-def test_empty_folders_are_rechecked_and_the_root_is_kept(personal_root: Path) -> None:
-    nested = personal_root / "a" / "b"
-    nested.mkdir(parents=True)
-    changed = personal_root / "changed"
-    changed.mkdir()
+def test_only_the_top_folder_of_an_empty_chain_is_listed_and_removed(personal_root: Path) -> None:
+    chain = personal_root / "a" / "b" / "c"
+    chain.mkdir(parents=True)
+    changed = personal_root / "changed" / "inside"
+    changed.mkdir(parents=True)
+
     found = personal_files.find_empty_folders([personal_root])
-    assert set(found) == {nested, nested.parent, changed}
+
+    assert set(found) == {personal_root / "a", changed.parent}
     (changed / "new.txt").write_text("new")
     outcome = personal_files.delete_empty_folders(found, [personal_root])(lambda _: None)
-    assert outcome.items == 2
-    assert not nested.parent.exists()
+    assert outcome.items == 3 and outcome.failures == (str(changed.parent),)
+    assert not (personal_root / "a").exists()
     assert (changed / "new.txt").exists()
     assert personal_root.is_dir()
+
+
+def test_empty_folders_inside_an_installed_program_are_part_of_it(
+    personal_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    programs = personal_root / "Program Files"
+    (programs / "App" / "plugins").mkdir(parents=True)
+    (programs / "App" / "app.exe").write_bytes(b"x")
+    (programs / "Vendor" / "Removed").mkdir(parents=True)
+    (programs / "Vendor" / "Other").mkdir()
+    (programs / "Vendor" / "Other" / "data.bin").write_bytes(b"x")
+    (programs / "Gone" / "Product").mkdir(parents=True)
+    (programs / "Microsoft" / "Empty").mkdir(parents=True)
+    monkeypatch.setattr(personal_files, "_program_folders", lambda: frozenset({programs}))
+
+    found = personal_files.find_empty_folders([personal_root])
+
+    assert set(found) == {programs / "Vendor" / "Removed", programs / "Gone"}
 
 
 def test_empty_folder_with_new_data_stream_is_preserved(personal_root: Path) -> None:

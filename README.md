@@ -31,6 +31,10 @@ Faz duplo clique em `start.cmd` no Explorador de Ficheiros ou utiliza o seguinte
 .\start.cmd
 ```
 
+O arranque interativo pede automaticamente privilégios de administrador através da confirmação do Windows (UAC). Aceita o pedido para abrir o Caduceus em modo ADMIN. Se já estiveres num terminal elevado, o arranque prossegue diretamente.
+
+Desde a primeira janela, o arranque usa o mesmo tamanho da aplicação (definido em `config.py`) e fundo preto. No Windows Terminal o tamanho da janela não muda, porque este não o permite.
+
 Em cada arranque, o script prepara automaticamente o ambiente.
 
 1. Verifica se consegue aceder ao PyPI por HTTPS.
@@ -43,7 +47,7 @@ Em cada arranque, o script prepara automaticamente o ambiente.
 
 As bibliotecas são instaladas no ambiente virtual do projeto. Podes fechar e voltar a abrir o Caduceus utilizando sempre o mesmo ficheiro. A primeira instalação pode demorar alguns minutos, dependendo da ligação.
 
-O parâmetro `-PrepareOnly` prepara o ambiente sem abrir a aplicação.
+O parâmetro `-PrepareOnly` prepara o ambiente sem abrir a aplicação nem pedir elevação de privilégios.
 
 ```powershell
 .\start.cmd -PrepareOnly
@@ -131,6 +135,8 @@ Ambos os comandos acionam a preparação automática quando executados a partir 
 
 Utiliza as setas do teclado para navegar e Enter para selecionar uma opção. Algumas operações de manutenção exigem privilégios de administrador. A aplicação disponibiliza uma opção para reabrir com esses privilégios e apresenta o pedido de confirmação do Windows.
 
+Durante um carregamento, uma estimativa, uma análise ou a medição dos discos, `Backspace` cancela e regressa ao menu. As limpezas e as restantes ações que alteram o PC não se cancelam, para não ficarem a meio.
+
 ### Limpeza do disco
 
 Em **Manual Maintenance → Disk Cleanup**, utiliza as setas para navegar e as seguintes teclas para preparar a limpeza:
@@ -148,13 +154,17 @@ Podes combinar várias limpezas e escolher individualmente os navegadores, as ap
 
 **Aplicações e navegadores adicionais.** As limpezas procuram caminhos conhecidos de caches regeneráveis e registos antigos do EA App, Battle.net, GOG Galaxy, Riot Client, Rockstar Games Launcher, DaVinci Resolve, CapCut, After Effects, Blender, Tor Browser, LibreWolf, Waterfox, Arc, Autodesk, SketchUp e Affinity. As aplicações em execução são ignoradas. São preservados os jogos, projetos, gravações, exportações, bases de dados de projetos, autosaves, licenças, perfis, cookies, palavras-passe e armazenamento offline. No DaVinci Resolve e Autodesk são considerados apenas registos conhecidos. Os caminhos personalizados de renderização e de projetos ficam fora da limpeza. Consulta a documentação de [cache do After Effects](https://helpx.adobe.com/after-effects/desktop/memory-storage-performance/memory-and-storage/memory-storage1.html) e [diretórios do Blender](https://docs.blender.org/manual/en/latest/advanced/blender_directory_layout.html).
 
-**Ficheiros duplicados.** A procura abrange as pastas pessoais locais do Windows (Ambiente de Trabalho, Documentos, Transferências, Imagens, Vídeos e Música). Os grupos são inicialmente encontrados por tamanho e SHA-256, independentemente do nome. A limpeza de cada grupo selecionado conserva o primeiro caminho por ordem alfabética, apresentado na lista, e verifica novamente os ficheiros por comparação integral de bytes antes de eliminar as cópias. A tecla `V` permite verificar os caminhos das cópias a eliminar. Ficheiros em utilização, links físicos, pontos de reanálise, ficheiros com outros streams de dados, pastas de projetos reconhecíveis e pastas sincronizadas detetáveis são ignorados. A eliminação é permanente.
+**Ficheiros duplicados.** A procura abrange as pastas pessoais locais do Windows (Ambiente de Trabalho, Documentos, Transferências, Imagens, Vídeos e Música) e só considera fotografias, vídeos, música, documentos, arquivos comprimidos, imagens de disco e instaladores MSI. Dois ficheiros só são duplicados se tiverem o mesmo nome (ignorando marcas de cópia como `(1)` ou `- Cópia`) e o mesmo conteúdo, verificado por SHA-256. Dados de programas e de jogos, presets e código ficam de fora, porque se repetem de propósito. A limpeza conserva o ficheiro sem marca de cópia, mostra os caminhos de todos e compara os ficheiros byte a byte antes de eliminar as cópias. A tecla `V` permite verificar as cópias a eliminar. Ficheiros em utilização, links físicos, pontos de reanálise, ficheiros com outros streams de dados, pastas de projetos reconhecíveis e pastas sincronizadas detetáveis são ignorados. A eliminação é permanente.
 
 **Docker.** As imagens elegíveis pertencem ao Docker local, têm um digest de registo, mais de 30 dias desde a criação e nenhuma referência de um contentor, incluindo os parados. Quando disponível, é também verificada a data da última atribuição de tag. Imagens exclusivamente locais são preservadas. O Docker não expõe uma data fiável de última utilização das imagens. A limpeza de cache de compilação utiliza os filtros oficiais do Buildx para preservar os registos utilizados nos últimos 30 dias, os que estão em utilização, os partilhados e os cache mounts. Contentores e volumes são preservados. Os tamanhos lógicos das camadas podem sobrepor-se e o disco virtual do Docker Desktop pode manter a sua dimensão após a limpeza. Consulta [Docker pruning](https://docs.docker.com/engine/manage-resources/pruning/) e [Buildx prune](https://docs.docker.com/reference/cli/docker/buildx/prune/).
 
-**Restos de aplicações.** Apenas são considerados caches e registos descartáveis de aplicações suportadas com evidência de desinstalação, pasta de instalação em falta e ausência de outra instalação registada da mesma família. O Caduceus guarda a evidência das suas próprias desinstalações bem-sucedidas e também verifica entradas antigas do registo. Uma pasta desconhecida é preservada, uma vez que a ausência de uma instalação registada, por si só, não prova que os seus ficheiros deixaram de ser necessários.
+**Restos de aplicações.** A lista junta dois tipos de restos. O primeiro são caches e registos descartáveis de aplicações suportadas com evidência de desinstalação, pasta de instalação em falta e ausência de outra instalação registada da mesma família. O segundo são pastas inteiras de fabricantes conhecidos (Epic, Electronic Arts, Rockstar, Piriform, Razer, Ubisoft, antivírus e outros) sem nenhum programa registado, serviço ou processo desse fabricante. Estas procuram-se nas raízes dos discos, em `Program Files`, `ProgramData` e `AppData`, e nunca nos Documentos. Podem conter definições, jogos gravados ou jogos instalados pelo lançador removido, por isso confirma o caminho antes de apagar. Uma pasta desconhecida é sempre preservada.
 
-**Pastas vazias.** São apresentadas pastas das mesmas localizações pessoais, incluindo estruturas compostas por pastas vazias. Cada pasta selecionada só é eliminada se estiver efetivamente vazia no momento da limpeza e não tiver streams de dados adicionais. As pastas pessoais que servem de raiz à pesquisa são sempre preservadas.
+**Pastas vazias.** A procura abrange os discos fixos, incluindo `Program Files` e `ProgramData`, e as pastas pessoais. De uma cadeia de pastas que só contém pastas vazias é apresentada apenas a de cima, e a limpeza apaga-a com o que tem dentro, desde que continue tudo vazio. Ficam de fora o Windows, o `AppData`, os perfis de outros utilizadores, os projetos reconhecíveis, as pastas ocultas e, dentro de `Program Files` e `ProgramData`, o que está dentro de um programa instalado (uma pasta com ficheiros), porque essas pastas vazias fazem parte dele.
+
+### Memória e processos
+
+Em **Manual Maintenance → Performance → Free memory and processes** podes marcar a memória em standby (só como administrador) e os programas bloqueados ou a correr em segundo plano sem janela, com a memória, o CPU e o GPU de cada um. Nada vem marcado e há sempre uma confirmação, porque os programas são fechados à força e perde-se o que não estiver guardado. Ficam de fora os processos do Windows e dos serviços, o explorador, as consolas, o software de segurança, o próprio Caduceus, os programas com janela aberta e o que estes lançaram.
 
 ## Desenvolvimento
 

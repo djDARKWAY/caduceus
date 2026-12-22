@@ -1,9 +1,10 @@
 """
-Memória dos processos
+Processos
 
-Lê, só em leitura, a memória que cada programa em execução está a usar (o conjunto de trabalho, em
-bytes), somada por ficheiro executável: um programa com vários processos (um navegador, o Discord)
-conta como um só. Os processos que o Windows não deixa inspecionar ficam de fora.
+Lê, só em leitura, os processos em execução e a memória que cada programa está a usar (o conjunto de
+trabalho, em bytes), somada por ficheiro executável: um programa com vários processos (um navegador,
+o Discord) conta como um só. Na memória, os processos que o Windows não deixa inspecionar ficam de
+fora.
 """
 
 import ctypes
@@ -13,6 +14,8 @@ from ctypes import wintypes
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _MAX_PROCESSES = 4096
 _MAX_PATH_CHARS = 32768
+_TH32CS_SNAPPROCESS = 0x2
+_INVALID_HANDLE = ctypes.c_void_p(-1).value
 
 
 class _MemoryCounters(ctypes.Structure):
@@ -55,6 +58,45 @@ _image_name.restype = wintypes.BOOL
 _memory_info = _kernel32.K32GetProcessMemoryInfo
 _memory_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MemoryCounters), wintypes.DWORD]
 _memory_info.restype = wintypes.BOOL
+
+
+class _ProcessEntry(ctypes.Structure):
+    _fields_ = (
+        ("size", wintypes.DWORD),
+        ("usage", wintypes.DWORD),
+        ("process_id", wintypes.DWORD),
+        ("default_heap_id", ctypes.c_size_t),
+        ("module_id", wintypes.DWORD),
+        ("threads", wintypes.DWORD),
+        ("parent_process_id", wintypes.DWORD),
+        ("priority", ctypes.c_long),
+        ("flags", wintypes.DWORD),
+        ("exe_file", ctypes.c_wchar * 260),
+    )
+
+
+_snapshot_processes = _kernel32.CreateToolhelp32Snapshot
+_snapshot_processes.argtypes = [wintypes.DWORD, wintypes.DWORD]
+_snapshot_processes.restype = wintypes.HANDLE
+_first_process = _kernel32.Process32FirstW
+_first_process.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessEntry)]
+_next_process = _kernel32.Process32NextW
+_next_process.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessEntry)]
+
+
+def running_processes() -> list[tuple[int, int, str]]:
+    """Os processos em execução, como (identificador, identificador do pai, nome do executável)."""
+    snapshot = _snapshot_processes(_TH32CS_SNAPPROCESS, 0)
+    if snapshot == _INVALID_HANDLE:
+        return []
+    processes: list[tuple[int, int, str]] = []
+    entry = _ProcessEntry(size=ctypes.sizeof(_ProcessEntry))
+    found = _first_process(snapshot, ctypes.byref(entry))
+    while found:
+        processes.append((entry.process_id, entry.parent_process_id, entry.exe_file.lower()))
+        found = _next_process(snapshot, ctypes.byref(entry))
+    _close_handle(snapshot)
+    return processes
 
 
 def _process_ids() -> list[int]:

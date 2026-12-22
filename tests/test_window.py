@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from caduceus.maintenance.performance import process_memory
 from caduceus.ui import window
 
 
@@ -66,7 +67,7 @@ def test_only_a_real_shell_that_launched_the_app_is_closed(
 def test_nothing_is_closed_when_the_app_was_not_launched_from_a_shell(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(window, "_running_processes", lambda: PROCESSES)
+    monkeypatch.setattr(window, "running_processes", lambda: PROCESSES)
     monkeypatch.setattr(os, "getpid", lambda: 50)
     monkeypatch.setattr(ctypes.windll.kernel32, "TerminateProcess", refuse_to_run)
 
@@ -76,7 +77,7 @@ def test_nothing_is_closed_when_the_app_was_not_launched_from_a_shell(
 def test_the_real_process_list_includes_this_one() -> None:
     own = [
         name
-        for process_id, _parent, name in window._running_processes()
+        for process_id, _parent, name in process_memory.running_processes()
         if process_id == os.getpid()
     ]
 

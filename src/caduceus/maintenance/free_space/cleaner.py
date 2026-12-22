@@ -21,6 +21,7 @@ from pathlib import Path
 from caduceus.config import CLEANUP_MIN_AGE_HOURS
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.admin import is_admin
+from caduceus.maintenance.cancellation import checkpoint
 from caduceus.maintenance.log import record_deleted
 from caduceus.maintenance.powershell import json_records, run_powershell
 
@@ -180,6 +181,7 @@ def _entry_size(entry: os.DirEntry[str], cutoff: float | None) -> int:
 
 
 def _directory_size(path: str, cutoff: float | None) -> int:
+    checkpoint()
     try:
         with os.scandir(path) as listing:
             return sum(_entry_size(entry, cutoff) for entry in listing)

@@ -11,7 +11,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from caduceus.analysis.findings import Analysis, Finding, warnings_of
-from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem
+from caduceus.config import MAX_LISTED_PLACES
+from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Percent
 from caduceus.maintenance.apps.installed_programs import (
     InstalledProgram,
     list_installed_programs,
@@ -38,6 +39,11 @@ from caduceus.maintenance.free_space.cleaner import (
     idle_locations,
     preview_locations,
 )
+from caduceus.maintenance.free_space.leftover_folders import (
+    Leftover,
+    delete_leftover_folders,
+    find_leftover_folders,
+)
 from caduceus.maintenance.free_space.node_modules import (
     DELETABLE,
     Project,
@@ -45,19 +51,27 @@ from caduceus.maintenance.free_space.node_modules import (
     delete_node_modules,
     find_projects,
 )
-from caduceus.maintenance.free_space.orphan_caches import delete_orphans, find_orphans
+from caduceus.maintenance.free_space.orphan_caches import Orphan, delete_orphans, find_orphans
 from caduceus.maintenance.free_space.personal_files import (
     DuplicateGroup,
     delete_duplicates,
     delete_empty_folders,
+    empty_folder_roots,
     find_duplicates,
     find_empty_folders,
     personal_folders,
 )
+from caduceus.maintenance.free_space.run_all import run_all
 from caduceus.maintenance.free_space.vscode_workspaces import (
     Workspace,
     delete_workspaces,
     find_deleted_workspaces,
+)
+from caduceus.maintenance.performance.free_standby import standby_memory_bytes
+from caduceus.maintenance.performance.idle_processes import (
+    BackgroundProcess,
+    find_background_processes,
+    free_resources,
 )
 from caduceus.maintenance.performance.optimize_drives import Drive, list_drives, optimize_drive
 from caduceus.maintenance.performance.scheduled_tasks import (
@@ -482,6 +496,19 @@ def browser_caches_menu() -> Menu:
     return _cache_menu("cleanup.browser_cache.title", browser_caches.LOCATIONS)
 
 
+def _place(path: Path) -> str:
+    """O nome com a pasta onde está, para distinguir nomes iguais em sítios diferentes."""
+    parent = path.parent
+    return path.name if parent == Path(path.anchor) else f"{parent.name}\\{path.name}"
+
+
+def _copies_list(copies: Sequence[Path]) -> str:
+    listed = [f"• {path}" for path in copies[:MAX_LISTED_PLACES]]
+    if len(copies) > MAX_LISTED_PLACES:
+        listed.append(f"• +{len(copies) - MAX_LISTED_PLACES}")
+    return "\n".join(listed)
+
+
 def duplicate_files_menu() -> Menu:
     roots = personal_folders()
     groups = {
@@ -494,9 +521,13 @@ def duplicate_files_menu() -> Menu:
     items = tuple(
         MenuItem(
             key,
-            label=group.paths[0].name,
+            label=_place(group.paths[0]),
             description_key="cleanup.duplicate.item",
-            description_values={"path": str(group.paths[0]), "copies": str(len(group.paths) - 1)},
+            description_values={
+                "path": str(group.paths[0]),
+                "count": str(len(group.paths) - 1),
+                "copies": _copies_list(group.paths[1:]),
+            },
             cells=(group.reclaimable, str(len(group.paths) - 1)),
             preview=copies_preview(group),
         )
@@ -518,12 +549,12 @@ def duplicate_files_menu() -> Menu:
 
 
 def empty_folders_menu() -> Menu:
-    roots = personal_folders()
+    roots = empty_folder_roots()
     folders = {f"empty:{path}": path for path in find_empty_folders(roots)}
     items = tuple(
         MenuItem(
             key,
-            label=path.name,
+            label=_place(path),
             description_key="cleanup.empty.item",
             description_values={"path": str(path)},
             cells=(0,),
@@ -544,8 +575,21 @@ def empty_folders_menu() -> Menu:
     )
 
 
+def _delete_leftovers_item(orphans: Sequence[Orphan], leftovers: Sequence[Leftover]) -> MenuItem:
+    stages = []
+    if orphans:
+        stages.append(("cleanup.orphan.caches", False, delete_orphans(orphans)))
+    if leftovers:
+        stages.append(("cleanup.leftover.result", True, delete_leftover_folders(leftovers)))
+    return MenuItem(
+        "cleanup.orphan_caches", action=run_all(stages), confirm_key="cleanup.selected.confirm"
+    )
+
+
 def orphan_caches_menu() -> Menu:
+    """As caches de aplicações desinstaladas e as pastas inteiras de software que já não está."""
     orphans = {f"orphan:{orphan.category}": orphan for orphan in find_orphans()}
+    leftovers = {f"leftover:{item.path}": item for item in find_leftover_folders()}
     items = tuple(
         MenuItem(
             key,
@@ -556,16 +600,80 @@ def orphan_caches_menu() -> Menu:
         )
         for key, orphan in orphans.items()
     )
+    items += tuple(
+        MenuItem(
+            key,
+            label=_place(leftover.path),
+            description_key="cleanup.leftover.item",
+            description_values={"path": str(leftover.path)},
+            cells=(leftover.size,),
+        )
+        for key, leftover in leftovers.items()
+    )
     return Menu(
         "cleanup.orphan.title",
         items or (MenuItem("cleanup.selection.none"),),
         (("node_modules.column.size", 10),),
         name_width=42,
         cells_are_estimates=False,
+        batch=lambda marked: _delete_leftovers_item(
+            [orphans[i.label_key] for i in marked if i.label_key in orphans],
+            [leftovers[i.label_key] for i in marked if i.label_key in leftovers],
+        ),
+    )
+
+
+_STANDBY_KEY = "performance.standby"
+
+
+def _process_item(process: BackgroundProcess) -> MenuItem:
+    state = "frozen" if process.frozen else "background"
+    return MenuItem(
+        f"process:{process.path}",
+        label=Path(process.path).name,
+        description_key=f"performance.processes.{state}.description",
+        # Sem a chave «path»: a confirmação lista os nomes, que são mais fáceis de reconhecer
+        description_values={"executable": process.path, "count": str(len(process.process_ids))},
+        cells=(
+            process.memory_bytes,
+            Percent(process.cpu_percent),
+            Percent(process.gpu_percent),
+            f"performance.processes.state.{state}",
+        ),
+        refreshes_menu=True,
+    )
+
+
+def free_resources_menu() -> Menu:
+    """A memória em standby e os programas bloqueados ou em segundo plano, para marcar."""
+    processes = {f"process:{p.path}": p for p in find_background_processes()}
+    standby = MenuItem(
+        _STANDBY_KEY,
+        description_key="performance.standby.description",
+        admin=AdminNeed.ALL,
+        cells=(standby_memory_bytes(), None, None, "performance.processes.state.cache"),
+        refreshes_menu=True,
+    )
+    return Menu(
+        "performance.processes.title",
+        (standby, *(_process_item(process) for process in processes.values())),
+        (
+            ("performance.startup.column.memory", 9),
+            ("performance.processes.column.cpu", 4),
+            ("performance.processes.column.gpu", 4),
+            ("performance.processes.column.state", 10),
+        ),
+        name_width=24,
+        name_key="performance.processes.column.name",
+        cells_are_estimates=False,
+        batch_hint="hint.free",
         batch=lambda marked: MenuItem(
-            "cleanup.orphan_caches",
-            action=delete_orphans([orphans[item.label_key] for item in marked]),
-            confirm_key="cleanup.selected.confirm",
+            "performance.free_standby",
+            action=free_resources(
+                [processes[i.label_key] for i in marked if i.label_key in processes],
+                standby=any(i.label_key == _STANDBY_KEY for i in marked),
+            ),
+            confirm_key="performance.processes.confirm",
         ),
     )
 

@@ -43,7 +43,13 @@ from caduceus.config import (
     WINDOW_COLUMNS,
     WINDOW_LINES,
 )
-from caduceus.controllers.menu_model import AdminNeed, MenuItem, item_label, menu_title
+from caduceus.controllers.menu_model import (
+    AdminNeed,
+    MenuItem,
+    Percent,
+    item_label,
+    menu_title,
+)
 from caduceus.controllers.navigation import (
     Navigation,
     Sort,
@@ -77,12 +83,13 @@ SORT_HINT_KEY = "hint.sort"
 OUTCOME_HINTS = (("ENTER", "hint.back"),)
 NOTICE_HINTS = (("BACKSPACE", "hint.back"),)
 CONFIRM_HINTS = (("ENTER", "hint.confirm"), ("BACKSPACE", "hint.cancel"))
+CANCEL_HINTS = (("BACKSPACE", "hint.cancel"),)
 BATCH_HINTS = (
     ("↑", "hint.up"),
     ("↓", "hint.down"),
     ("SPACE", "hint.mark"),
     ("A", "hint.mark_all"),
-    ("ENTER", "hint.delete"),
+    ("ENTER", "hint.delete"),  # cada menu pode trocar o texto (`batch_hint`)
     ("BACKSPACE", "hint.back"),
 )
 
@@ -326,6 +333,8 @@ def _render_estimates_table(texts: Texts, navigation: Navigation) -> RenderableT
 def _cell_text(texts: Texts, cell: int | str | date | None, estimated: bool) -> str:
     if isinstance(cell, date):
         return f"{cell.day} {cell:%b %Y}"
+    if isinstance(cell, Percent):
+        return f"{cell}%"
     if isinstance(cell, str):
         return texts.get(
             cell, cell
@@ -772,6 +781,7 @@ def _render_confirmation(
             selected = navigation.marked
             extra = {
                 "cleanup.duplicates": "cleanup.confirm.duplicates",
+                "cleanup.orphan_caches": "cleanup.confirm.leftovers",
                 "cleanup.recycle_bin": "cleanup.confirm.recycle",
                 "cleanup.icon_cache": "cleanup.confirm.icons",
                 "cleanup.recent_history": "cleanup.confirm.history",
@@ -823,7 +833,7 @@ def _menu_hints(navigation: Navigation) -> tuple[tuple[str, str], ...]:
         toggle = ("ENTER", "hint.ignore_toggle")
         return (*HINTS[:2], toggle, HINTS[3], (f"1-{columns}", SORT_HINT_KEY))
     if navigation.menu.batch is not None:
-        hints = BATCH_HINTS
+        hints = (*BATCH_HINTS[:4], ("ENTER", navigation.menu.batch_hint), BATCH_HINTS[-1])
         if navigation.menu.defer_submenu_batches:
             hints = (*BATCH_HINTS[:4], ("ENTER", "hint.open_or_clean"), BATCH_HINTS[-1])
         elif len(navigation.menus) > 1 and navigation.menus[-2].defer_submenu_batches:
@@ -885,14 +895,18 @@ def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
     return _frame(texts, navigation, _render_menu(texts, navigation), _menu_hints(navigation))
 
 
-def render_progress(texts: Texts, navigation: Navigation, step: Step) -> RenderableType:
+def render_progress(
+    texts: Texts, navigation: Navigation, step: Step, *, can_cancel: bool = False
+) -> RenderableType:
     title = (
         menu_title(texts, navigation.menu)
         if navigation.estimating
         else item_label(texts, navigation.chosen)
     )
-    body = _render_progress(texts, title, step)
-    return Group(_render_header(texts, navigation.administrator), body)
+    parts = [_render_header(texts, navigation.administrator), _render_progress(texts, title, step)]
+    if can_cancel:
+        parts += [Text(""), _render_hints(texts, CANCEL_HINTS)]
+    return Group(*parts)
 
 
 def open_display(console: Console, texts: Texts, navigation: Navigation) -> Live:
@@ -908,5 +922,7 @@ def show(display: Live, texts: Texts, navigation: Navigation) -> None:
     display.update(render_screen(texts, navigation), refresh=True)
 
 
-def show_progress(display: Live, texts: Texts, navigation: Navigation, step: Step) -> None:
-    display.update(render_progress(texts, navigation, step), refresh=True)
+def show_progress(
+    display: Live, texts: Texts, navigation: Navigation, step: Step, *, can_cancel: bool = False
+) -> None:
+    display.update(render_progress(texts, navigation, step, can_cancel=can_cancel), refresh=True)

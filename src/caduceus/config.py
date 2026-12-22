@@ -52,6 +52,8 @@ NODE_MODULES_IDLE_DAYS = 90 # sem alterações há tantos dias, o projeto conta 
 # ==============================================================================
 STARTUP_MEDIUM_IMPACT_MB  = 100  # a partir desta memória em uso, o impacto é médio
 STARTUP_HIGH_IMPACT_MB    = 300  # a partir desta memória em uso, o impacto é alto
+IDLE_PROCESS_MIN_MB       = 50   # memória que faz um processo parado entrar na lista
+PROCESS_SAMPLE_SECONDS    = 1    # durante quanto tempo se mede o CPU de cada processo
 
 # ==============================================================================
 # 7. EXTERNAL TOOLS

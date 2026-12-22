@@ -32,6 +32,66 @@ exit $LASTEXITCODE
 """
 
 
+@pytest.mark.parametrize(
+    ("admin", "prepare_only", "cancelled", "expected"),
+    [
+        (False, False, False, 7),
+        (True, False, False, 0),
+        (False, True, False, 0),
+        (False, False, True, 1),
+    ],
+)
+def test_interactive_launcher_requests_elevation_only_when_needed(
+    tmp_path: Path,
+    admin: bool,
+    prepare_only: bool,
+    cancelled: bool,
+    expected: int,
+) -> None:
+    # Test the actual elevation branch without prompting for UAC or preparing the environment.
+    wrapper = tmp_path / "launcher with spaces.ps1"
+    source = (PROJECT_ROOT / "start.ps1").read_text(encoding="utf-8")
+    gate = source[
+        source.index("if (-not $PrepareOnly") : source.index("function Initialize-StartupLog")
+    ]
+    wrapper.write_text(
+        r"""
+$ErrorActionPreference = 'Stop'
+$PrepareOnly = $env:CADUCEUS_TEST_PREPARE_ONLY -eq '1'
+function Test-Administrator { return $env:CADUCEUS_TEST_ADMIN -eq '1' }
+function Start-Process {
+    param($FilePath, $ArgumentList, $WorkingDirectory, $Verb, [switch]$Wait, [switch]$PassThru)
+    if ($Verb -ne 'RunAs' -or -not $Wait -or -not $PassThru -or
+        $ArgumentList[-1] -ne ('"{0}"' -f $PSCommandPath) -or
+        $WorkingDirectory -ne $PSScriptRoot) { throw 'Incorrect elevation arguments' }
+    Write-Host 'Elevation requested'
+    if ($env:CADUCEUS_TEST_CANCEL -eq '1') { throw 'Cancelled by user' }
+    [pscustomobject]@{ ExitCode = 7 }
+}
+"""
+        + gate
+        + "\nexit 0\n",
+        encoding="utf-8",
+    )
+    env = os.environ | {
+        "CADUCEUS_TEST_ADMIN": str(int(admin)),
+        "CADUCEUS_TEST_PREPARE_ONLY": str(int(prepare_only)),
+        "CADUCEUS_TEST_CANCEL": str(int(cancelled)),
+    }
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run(
+        [str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(wrapper)],
+        env=env,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    assert ("Elevation requested" in result.stdout) is (not admin and not prepare_only)
+
+
 def prepare_project(
     folder: Path,
     *,
