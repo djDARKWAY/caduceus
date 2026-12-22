@@ -2,7 +2,8 @@
 Limpar as caches das aplicações
 
 Apaga as caches de aplicações conhecidas: Discord, Slack, Microsoft Teams, Telegram, Signal,
-Spotify, Zoom (neste, os registos), Notion, Obsidian, Figma, Postman, VS Code (incluindo as
+Spotify, Zoom (neste, os registos), TikTok LIVE Studio, Hydra, uTorrent Web, pgAdmin, a NVIDIA App,
+Notion, Obsidian, Figma, Postman, VS Code (incluindo as
 extensões descarregadas), Cursor, GitHub Desktop, a loja e a cache de transferências do Steam
 (`depotcache`), o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de multimédia), o
 OneDrive e o Google Drive (só os registos), e os instaladores que as aplicações descarregam para se
@@ -12,12 +13,9 @@ As aplicações abertas são preservadas, sem terminar processos.
 
 from dataclasses import replace
 
-from caduceus.maintenance.actions import Outcome, Report
 from caduceus.maintenance.free_space.cleaner import (
     Location,
     chromium_caches,
-    clean_locations,
-    estimate_locations,
 )
 from caduceus.maintenance.free_space.extended_caches import APP_LOCATIONS
 
@@ -27,6 +25,28 @@ _NEW_TEAMS = r"%LOCALAPPDATA%\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsof
 _SPOTIFY_STORE = r"%LOCALAPPDATA%\Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\LocalCache\Spotify"
 _TELEGRAM = r"%APPDATA%\Telegram Desktop\tdata\user_data"
 _UPDATES = "category.app_update_leftovers"
+_TIKTOK = r"%APPDATA%\TikTok LIVE Studio"
+_TIKTOK_CACHES = (
+    "Cache",
+    "Code Cache",
+    "GPUCache",
+    "DawnCache",
+    "DawnGraphiteCache",
+    "DawnWebGPUCache",
+    "shader_cache",
+    "gecko_cache",
+    "logs",
+)
+# Na pasta `CefCache` também há o perfil (cookies e sessão): só saem as caches
+_NVIDIA_CACHES = (
+    "component_crx_cache",
+    "GrShaderCache",
+    "GraphiteDawnCache",
+    "ShaderCache",
+    r"Default\Cache",
+    r"Default\Code Cache",
+    r"Default\GPUCache",
+)
 # Do electron-updater só sai o que ele descarregou: a pasta pode ter mais coisas da aplicação
 UPDATE_LEFTOVERS = (
     Location(r"%LOCALAPPDATA%\SquirrelTemp", _UPDATES, min_age_hours=24),
@@ -44,6 +64,22 @@ _LEGACY_LOCATIONS = (
     *chromium_caches(r"%APPDATA%\Code", _VSCODE),
     Location(r"%APPDATA%\Code\CachedData", _VSCODE),
     Location(r"%APPDATA%\Code\CachedExtensionVSIXs", _VSCODE),
+    Location(r"%APPDATA%\Code\WebStorage\*\CacheStorage", _VSCODE),
+    Location(r"%APPDATA%\Code\Crashpad\reports", _VSCODE),
+    *(Location(rf"{_TIKTOK}\{name}", "category.app_tiktok_live") for name in _TIKTOK_CACHES),
+    *chromium_caches(r"%APPDATA%\hydralauncher", "category.app_hydra"),
+    *chromium_caches(
+        r"%APPDATA%\uTorrent Web\utweb.exe.WebView2\EBWebView\Default", "category.app_utorrent_web"
+    ),
+    *chromium_caches(r"%APPDATA%\pgadmin4", "category.app_pgadmin"),
+    *(
+        Location(rf"%LOCALAPPDATA%\NVIDIA Corporation\{app}\CefCache\{name}", label)
+        for app, label in (
+            ("NVIDIA App", "category.app_nvidia"),
+            ("NVIDIA Overlay", "category.app_nvidia_overlay"),
+        )
+        for name in _NVIDIA_CACHES
+    ),
     *chromium_caches(r"%APPDATA%\Cursor", "category.app_cursor"),
     *chromium_caches(r"%APPDATA%\Notion", "category.app_notion"),
     *chromium_caches(r"%APPDATA%\obsidian", "category.app_obsidian"),
@@ -69,6 +105,12 @@ _LEGACY_LOCATIONS = (
 
 _PROCESSES = {
     "category.app_discord": ("Discord", "DiscordCanary", "DiscordPTB"),
+    "category.app_tiktok_live": ("TikTok LIVE Studio",),
+    "category.app_hydra": ("Hydra", "hydralauncher"),
+    "category.app_utorrent_web": ("utweb",),
+    "category.app_pgadmin": ("pgAdmin4",),
+    "category.app_nvidia": ("NVIDIA app",),
+    "category.app_nvidia_overlay": ("NVIDIA Overlay",),
     "category.app_slack": ("slack",),
     "category.app_signal": ("Signal",),
     "category.app_google_drive": ("GoogleDriveFS",),
@@ -103,11 +145,3 @@ LOCATIONS = (
     )
     + APP_LOCATIONS
 )
-
-
-def clean_app_caches(report: Report) -> Outcome:
-    return clean_locations(LOCATIONS, report)
-
-
-def estimate_app_caches() -> int:
-    return estimate_locations(LOCATIONS)

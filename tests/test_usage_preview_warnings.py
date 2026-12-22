@@ -121,10 +121,8 @@ def test_v_does_nothing_on_an_option_that_safe_mode_blocks() -> None:
 @pytest.mark.parametrize(
     "key",
     [
-        "cleanup.temp_and_logs",
-        "cleanup.system_caches",
-        "cleanup.browser_caches",
-        "cleanup.app_caches",
+        "cleanup.temp_and_caches",
+        "cleanup.caches",
         "cleanup.developer_caches",
         "cleanup.recent_history",
     ],

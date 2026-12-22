@@ -24,13 +24,13 @@ def test_running_apps_are_skipped_and_user_data_is_preserved(
     locations = tuple(loc for loc in app_caches.LOCATIONS if loc.label_key == "category.app_ea")
     monkeypatch.setattr(app_caches, "LOCATIONS", locations)
     assert cleaner.estimate_locations(locations) == 0
-    outcome = app_caches.clean_app_caches(lambda _: None)
+    outcome = cleaner.clean_locations(app_caches.LOCATIONS, lambda _: None)
     assert outcome.items == 0 and outcome.failures
     assert cache.exists() and project.exists()
 
     monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
     assert cleaner.estimate_locations(locations) == 4
-    outcome = app_caches.clean_app_caches(lambda _: None)
+    outcome = cleaner.clean_locations(app_caches.LOCATIONS, lambda _: None)
     assert outcome.items == 1
     assert not cache.exists() and project.exists()
 

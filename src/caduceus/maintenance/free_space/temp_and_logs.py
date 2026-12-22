@@ -14,8 +14,7 @@ quando o Caduceus não é administrador.
 """
 
 from caduceus.config import LOG_MIN_AGE_HOURS
-from caduceus.maintenance.actions import Outcome, Report
-from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
+from caduceus.maintenance.free_space.cleaner import Location
 
 _LOGS = "category.windows_logs"
 
@@ -46,11 +45,3 @@ LOCATIONS = (
         needs_admin=True,
     ),
 )
-
-
-def clean_temp_and_logs(report: Report) -> Outcome:
-    return clean_locations(LOCATIONS, report)
-
-
-def estimate_temp_and_logs() -> int:
-    return estimate_locations(LOCATIONS)

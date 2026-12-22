@@ -36,7 +36,7 @@ def test_every_graphics_cache_of_a_chromium_browser_is_removed_and_the_user_data
     passwords = make_file(tmp_path, rf"{root}\Default\Login Data")
     offline = make_file(tmp_path, rf"{root}\Default\Service Worker\CacheStorage\data.bin")
 
-    outcome = browser_caches.clean_browser_caches(lambda _: None)
+    outcome = cleaner.clean_locations(browser_caches.LOCATIONS, lambda _: None)
 
     assert not any(file.exists() for file in caches)
     assert cookies.exists() and passwords.exists() and offline.exists()

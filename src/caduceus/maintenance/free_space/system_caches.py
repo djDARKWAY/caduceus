@@ -3,14 +3,14 @@ Limpar as caches do sistema
 
 Apaga as transferências do Windows Update e da Otimização da Entrega, os relatórios de erros
 antigos e as caches do Windows e de shaders. Limpa ainda os restos de instaladores de drivers
-da NVIDIA e da AMD. Apaga também os registos e a cache de análises do Windows Defender (sem tocar
-na quarentena) e a cache de tipos de letra do Windows. Nunca toca nos anexos abertos pelo Outlook.
+da NVIDIA e da AMD e as atualizações descarregadas pela NVIDIA App e pelo Logitech G HUB. Apaga
+também os registos e a cache de análises do Windows Defender (sem tocar na quarentena) e a cache de
+tipos de letra do Windows. Nunca toca nos anexos abertos pelo Outlook.
 O Windows, o Defender e os jogos voltam a criar as caches quando precisam.
 """
 
 from caduceus.config import LOG_MIN_AGE_HOURS
-from caduceus.maintenance.actions import Outcome, Report
-from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
+from caduceus.maintenance.free_space.cleaner import Location
 
 _PACKAGES = r"%LOCALAPPDATA%\Packages"
 _DRIVERS = "category.driver_installers"
@@ -62,6 +62,20 @@ LOCATIONS = (
         _DRIVERS,
         needs_admin=True,
     ),
+    Location(
+        r"%PROGRAMDATA%\NVIDIA Corporation\NVIDIA App\UpdateFramework\ota-artifacts",
+        _DRIVERS,
+        min_age_hours=LOG_MIN_AGE_HOURS,
+        needs_admin=True,
+        processes=("NVIDIA app",),
+    ),
+    # Só a `cache`: a pasta `depots`, ao lado, é a versão instalada do G HUB
+    Location(
+        r"%PROGRAMDATA%\LGHUB\cache",
+        _DRIVERS,
+        min_age_hours=LOG_MIN_AGE_HOURS,
+        needs_admin=True,
+    ),
     Location(_DEFENDER + r"\Support", "category.defender_cache", needs_admin=True),
     Location(
         _DEFENDER + r"\Scans\History\CacheManager", "category.defender_cache", needs_admin=True
@@ -73,11 +87,3 @@ LOCATIONS = (
         needs_admin=True,
     ),
 )
-
-
-def clean_system_caches(report: Report) -> Outcome:
-    return clean_locations(LOCATIONS, report)
-
-
-def estimate_system_caches() -> int:
-    return estimate_locations(LOCATIONS)

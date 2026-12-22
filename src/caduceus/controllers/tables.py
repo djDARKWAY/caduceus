@@ -32,6 +32,11 @@ from caduceus.maintenance.apps.winget_upgrades import (
 )
 from caduceus.maintenance.disk_usage import DiskUsage, Entry, show_in_explorer
 from caduceus.maintenance.free_space import app_caches, browser_caches
+from caduceus.maintenance.free_space.android_folders import (
+    AndroidFolder,
+    delete_android_folders,
+    find_android_folders,
+)
 from caduceus.maintenance.free_space.cleaner import (
     Location,
     clean_locations,
@@ -488,12 +493,47 @@ def _cache_menu(title: str, locations: Sequence[Location]) -> Menu:
     )
 
 
-def app_caches_menu() -> Menu:
-    return _cache_menu("cleanup.app_cache.title", app_caches.LOCATIONS)
+CACHE_LOCATIONS = (*browser_caches.LOCATIONS, *app_caches.LOCATIONS)
 
 
-def browser_caches_menu() -> Menu:
-    return _cache_menu("cleanup.browser_cache.title", browser_caches.LOCATIONS)
+def caches_menu() -> Menu:
+    return _cache_menu("cleanup.cache.title", CACHE_LOCATIONS)
+
+
+def _android_item(folder: AndroidFolder) -> MenuItem:
+    return MenuItem(
+        f"android:{folder.path}",
+        label=f"{'AVD' if folder.kind == 'emulator' else 'NDK'} {folder.name}",
+        description_key=f"android.{folder.kind}.description",
+        description_values={"path": str(folder.path)},
+        cells=(folder.size_bytes, folder.changed),
+        refreshes_menu=True,
+    )
+
+
+def _delete_android_item(folders: Sequence[AndroidFolder]) -> MenuItem:
+    return MenuItem(
+        "android.delete",
+        action=delete_android_folders(folders),
+        confirm_key="android.confirm",
+        description_values={"count": str(len(folders))},
+    )
+
+
+def android_menu() -> Menu:
+    """Os emuladores e as versões do NDK, para marcar o que se apaga."""
+    folders = {f"android:{f.path}": f for f in find_android_folders()}
+    items = tuple(_android_item(folder) for folder in folders.values())
+    empty = MenuItem("android.none", description_key="android.none.description")
+    return Menu(
+        "android.title",
+        items or (empty,),
+        (("node_modules.column.size", 9), ("android.column.changed", 11)),
+        name_width=30,
+        name_key="android.column.name",
+        cells_are_estimates=False,
+        batch=lambda marked: _delete_android_item([folders[i.label_key] for i in marked]),
+    )
 
 
 def _place(path: Path) -> str:

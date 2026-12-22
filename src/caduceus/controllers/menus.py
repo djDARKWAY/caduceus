@@ -22,8 +22,9 @@ from caduceus.config import APP_CRASH_WINDOW_DAYS, STABILITY_WINDOW_DAYS
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
-    app_caches_menu,
-    browser_caches_menu,
+    CACHE_LOCATIONS,
+    android_menu,
+    caches_menu,
     drives_menu,
     drives_usage_menu,
     duplicate_files_menu,
@@ -41,17 +42,15 @@ from caduceus.controllers.tables import (
 from caduceus.maintenance.admin import restart_as_administrator
 from caduceus.maintenance.disk_usage import DiskUsage
 from caduceus.maintenance.free_space import (
-    app_caches,
-    browser_caches,
     recent_history,
     system_caches,
     temp_and_logs,
 )
-from caduceus.maintenance.free_space.app_caches import estimate_app_caches
-from caduceus.maintenance.free_space.browser_caches import (
-    estimate_browser_caches,
+from caduceus.maintenance.free_space.cleaner import (
+    clean_locations,
+    estimate_locations,
+    preview_locations,
 )
-from caduceus.maintenance.free_space.cleaner import preview_locations
 from caduceus.maintenance.free_space.components import clean_components
 from caduceus.maintenance.free_space.developer_caches import (
     clean_developer_caches,
@@ -71,14 +70,6 @@ from caduceus.maintenance.free_space.recycle_bin import (
 )
 from caduceus.maintenance.free_space.restore_points import clean_restore_points
 from caduceus.maintenance.free_space.run_all import run_all
-from caduceus.maintenance.free_space.system_caches import (
-    clean_system_caches,
-    estimate_system_caches,
-)
-from caduceus.maintenance.free_space.temp_and_logs import (
-    clean_temp_and_logs,
-    estimate_temp_and_logs,
-)
 from caduceus.maintenance.log import open_logs
 from caduceus.maintenance.performance.power_plan import (
     active_plan,
@@ -87,6 +78,8 @@ from caduceus.maintenance.performance.power_plan import (
     set_balanced,
     set_high_performance,
 )
+
+_TEMP_AND_CACHES = (*temp_and_logs.LOCATIONS, *system_caches.LOCATIONS)
 
 
 def _selected_cleanup(items: Sequence[MenuItem]) -> MenuItem:
@@ -108,38 +101,21 @@ CLEANUP_MENU = Menu(
     "cleanup.title",
     (
         MenuItem(
-            "cleanup.temp_and_logs",
-            action=clean_temp_and_logs,
-            description_key="cleanup.temp_and_logs.description",
-            preview=preview_menu(lambda: preview_locations(temp_and_logs.LOCATIONS)),
-            seconds=20,
+            "cleanup.temp_and_caches",
+            action=lambda report: clean_locations(_TEMP_AND_CACHES, report),
+            description_key="cleanup.temp_and_caches.description",
+            preview=preview_menu(lambda: preview_locations(_TEMP_AND_CACHES)),
+            seconds=40,
             admin=AdminNeed.SOME,
-            estimate=estimate_temp_and_logs,
+            estimate=lambda: estimate_locations(_TEMP_AND_CACHES),
         ),
         MenuItem(
-            "cleanup.system_caches",
-            action=clean_system_caches,
-            description_key="cleanup.system_caches.description",
-            preview=preview_menu(lambda: preview_locations(system_caches.LOCATIONS)),
-            seconds=20,
-            admin=AdminNeed.SOME,
-            estimate=estimate_system_caches,
-        ),
-        MenuItem(
-            "cleanup.browser_caches",
-            submenu_loader=browser_caches_menu,
-            description_key="cleanup.browser_caches.description",
-            preview=preview_menu(lambda: preview_locations(browser_caches.LOCATIONS)),
-            seconds=15,
-            estimate=estimate_browser_caches,
-        ),
-        MenuItem(
-            "cleanup.app_caches",
-            submenu_loader=app_caches_menu,
-            description_key="cleanup.app_caches.description",
-            preview=preview_menu(lambda: preview_locations(app_caches.LOCATIONS)),
-            seconds=15,
-            estimate=estimate_app_caches,
+            "cleanup.caches",
+            submenu_loader=caches_menu,
+            description_key="cleanup.caches.description",
+            preview=preview_menu(lambda: preview_locations(CACHE_LOCATIONS)),
+            seconds=30,
+            estimate=lambda: estimate_locations(CACHE_LOCATIONS),
         ),
         MenuItem(
             "cleanup.developer_caches",
@@ -159,6 +135,11 @@ CLEANUP_MENU = Menu(
             "cleanup.vscode_workspaces",
             submenu_loader=vscode_workspaces_menu,
             description_key="cleanup.vscode_workspaces.description",
+        ),
+        MenuItem(
+            "cleanup.android",
+            submenu_loader=android_menu,
+            description_key="cleanup.android.description",
         ),
         MenuItem(
             "cleanup.duplicates",

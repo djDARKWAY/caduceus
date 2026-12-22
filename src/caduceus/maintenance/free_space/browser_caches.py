@@ -9,22 +9,20 @@ Os navegadores abertos são ignorados.
 
 from dataclasses import replace
 
-from caduceus.maintenance.actions import Outcome, Report
 from caduceus.maintenance.free_space.cleaner import (
     Location,
     chromium_caches,
-    clean_locations,
-    estimate_locations,
 )
 from caduceus.maintenance.free_space.extended_caches import BROWSER_LOCATIONS
 
 _CATEGORY = "category.browser_cache"
 _OPERA = r"%LOCALAPPDATA%\Opera Software\Opera Stable"
 _OPERA_GX = r"%LOCALAPPDATA%\Opera Software\Opera GX Stable"
-# As caches gráficas (shaders e WebGPU) ficam na raiz do navegador, ao lado dos perfis, e o
-# navegador volta a criá-las. A `GraphiteDawnCache` e a `DawnGraphiteCache` são pastas distintas
-# (as versões recentes usam a segunda)
-_SHADER_FOLDERS = (
+# As caches gráficas (shaders e WebGPU) e a dos componentes descarregados ficam na raiz do
+# navegador, ao lado dos perfis, e o navegador volta a criá-las. A `GraphiteDawnCache` e a
+# `DawnGraphiteCache` são pastas distintas (as versões recentes usam a segunda)
+_ROOT_CACHE_FOLDERS = (
+    "component_crx_cache",
     "GrShaderCache",
     "ShaderCache",
     "GraphiteDawnCache",
@@ -44,7 +42,7 @@ _LEGACY_LOCATIONS = (
     *(
         Location(rf"{root}\{folder}", _CATEGORY)
         for root in _CHROMIUM_ROOTS
-        for folder in _SHADER_FOLDERS
+        for folder in _ROOT_CACHE_FOLDERS
     ),
     *chromium_caches(r"%LOCALAPPDATA%\Google\Chrome\User Data\*", _CATEGORY),
     *chromium_caches(r"%LOCALAPPDATA%\Microsoft\Edge\User Data\*", _CATEGORY),
@@ -74,11 +72,3 @@ LOCATIONS = (
     )
     + BROWSER_LOCATIONS
 )
-
-
-def clean_browser_caches(report: Report) -> Outcome:
-    return clean_locations(LOCATIONS, report)
-
-
-def estimate_browser_caches() -> int:
-    return estimate_locations(LOCATIONS)

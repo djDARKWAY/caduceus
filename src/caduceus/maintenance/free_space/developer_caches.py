@@ -4,7 +4,8 @@ Limpar as caches de programação
 Apaga as caches de pacotes do npm, do pnpm, do Yarn, do Bun, do pip, do uv, do Poetry, do Composer,
 do pre-commit, do NuGet, do Gradle, do Cargo, do Go e do Dart, os navegadores e binários
 descarregados pelo Playwright, pelo Cypress, pelo Puppeteer, pelo Electron e pelo node-gyp, a cache
-de pacotes do Unity, a Derived Data Cache do Unreal Engine, a cache de componentes do Visual Studio
+de pacotes do Unity, a Derived Data Cache do Unreal Engine, as versões do Gradle, os runtimes do
+Codex, os binários do MongoDB, a cache do Android Studio, a cache de componentes do Visual Studio
 as caches dos IDE da JetBrains (que se reconstroem com uma nova indexação) e as versões antigas das
 extensões do VS Code. Poupa os ambientes virtuais do Poetry, que vivem dentro da cache, e não mexe
 na do Dart enquanto houver ferramentas instaladas globalmente, que dependem dela. Os pacotes
@@ -43,6 +44,26 @@ LOCATIONS = (
     Location(r"%LOCALAPPDATA%\NuGet\v3-cache", "category.nuget_cache"),
     Location(r"%LOCALAPPDATA%\NuGet\plugins-cache", "category.nuget_cache"),
     Location(r"%USERPROFILE%\.gradle\caches", "category.gradle_cache"),
+    # Uma distribuição apagada a meio fica estragada: só com o Gradle e o Android Studio fechados
+    Location(
+        r"%USERPROFILE%\.gradle\wrapper\dists",
+        "category.gradle_wrapper",
+        pattern="gradle-*",
+        processes=("java", "javaw", "studio64"),
+    ),
+    Location(
+        r"%LOCALAPPDATA%\Google\AndroidStudio*\caches",
+        "category.android_studio_cache",
+        processes=("studio64",),
+    ),
+    Location(
+        r"%USERPROFILE%\.cache\codex-runtimes", "category.codex_runtimes", processes=("codex",)
+    ),
+    Location(
+        r"%USERPROFILE%\.cache\mongodb-binaries",
+        "category.mongodb_binaries",
+        processes=("mongod",),
+    ),
     Location(r"%USERPROFILE%\.cargo\registry\cache", "category.cargo_cache"),
     Location(r"%USERPROFILE%\.cargo\registry\src", "category.cargo_cache"),
     Location(r"%LOCALAPPDATA%\uv\cache", "category.uv_cache"),

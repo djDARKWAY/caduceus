@@ -179,13 +179,13 @@ def test_the_run_all_options_share_the_same_style_and_name_case() -> None:
 def test_cleanup_menu_shows_the_size_of_only_marked_actions() -> None:
     navigation = Navigation(
         menus=(CLEANUP_MENU,),
-        estimates={"cleanup.temp_and_logs": 5 * 1024**2, "cleanup.system_caches": 9 * 1024**2},
+        estimates={"cleanup.temp_and_caches": 5 * 1024**2, "cleanup.caches": 9 * 1024**2},
     )
     marked = press(navigation, Key.SPACE)
     lines = screen_lines(marked)
     selected = next(line for line in lines if "CLEAN SELECTED" in line)
     assert "~5.0 MB" in selected and "9.0 MB" not in selected
-    assert any("[x] Clean temporary files" in line for line in lines)
+    assert any("[x] Clean Windows temp" in line for line in lines)
 
 
 def test_the_drive_table_shows_media_type_size_and_free_space(

@@ -11,9 +11,10 @@ exigem administrador quando o Caduceus não o é.
 import contextlib
 import glob
 import os
+import shutil
 import stat
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
@@ -208,6 +209,27 @@ def folder_size(path: Path, cutoff: float | None = None) -> int:
     return 0 if _too_recent(info, cutoff) else info.st_size
 
 
+def _retry_as_writable(function: Callable[[str], object], path: str, _: BaseException) -> None:
+    with contextlib.suppress(OSError):
+        os.chmod(path, stat.S_IWRITE)
+        function(path)
+
+
+def delete_whole_folder(folder: Path) -> tuple[int, Path | None] | None:
+    """Apaga a pasta inteira ou nada: com um ficheiro aberto lá dentro o Windows recusa mudar-lhe o
+    nome. Devolve os bytes apagados e o que sobrou, se sobrou algo, ou None se está em uso."""
+    aside = folder.with_name(f"{folder.name}.caduceus-delete")
+    try:
+        os.rename(folder, aside)
+    except OSError:
+        return None
+    size = folder_size(aside)
+    shutil.rmtree(f"\\\\?\\{aside}", onexc=_retry_as_writable)
+    if aside.exists():
+        return size - folder_size(aside), aside
+    return size, None
+
+
 def _roots(location: Location) -> list[Path]:
     """As pastas do local: o caminho com as variáveis expandidas, ou as que um `*` encontra."""
     expanded = os.path.expandvars(location.path)
@@ -314,10 +336,10 @@ def clean_locations(locations: Sequence[Location], report: Report) -> Outcome:
     idle = idle_locations(locations)
     for location in locations:
         if location not in idle:
-            for root in _roots(location):
-                with contextlib.suppress(OSError):
-                    if root.is_dir():
-                        failures.append(str(root))
+            # Uma linha por local, mesmo que o `*` encontre várias pastas
+            with contextlib.suppress(OSError):
+                if any(root.is_dir() for root in _roots(location)):
+                    failures.append(os.path.expandvars(location.path))
             continue
         cutoff = _cutoff(location, now)
         for root in _roots(location):

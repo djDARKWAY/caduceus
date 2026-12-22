@@ -10,7 +10,6 @@ workspace é verificado outra vez, e o que o VS Code tiver aberto fica inteiro.
 import json
 import os
 import re
-import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -18,7 +17,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from caduceus.maintenance.actions import Action, Outcome, Report, Row, Step
-from caduceus.maintenance.free_space.cleaner import folder_size
+from caduceus.maintenance.free_space.cleaner import delete_whole_folder, folder_size
 from caduceus.maintenance.free_space.recycle_bin import fixed_drives
 from caduceus.maintenance.log import record_deleted
 
@@ -76,16 +75,12 @@ def _delete_workspace(workspace: Workspace) -> tuple[Row, list[str]]:
     values = {"name": workspace.project.name}
     if _deleted_project(workspace.storage) != workspace.project:
         return Row("category.vscode_workspace.changed", 0, 0, values), []
-    # Com um ficheiro aberto lá dentro o Windows recusa mudar o nome, e nada se apaga
-    aside = workspace.storage.with_name(f"{workspace.storage.name}.caduceus-delete")
-    try:
-        os.rename(workspace.storage, aside)
-    except OSError:
+    deleted = delete_whole_folder(workspace.storage)
+    if deleted is None:
         return Row("category.vscode_workspace.in_use", 0, 0, values), []
-    size = folder_size(aside)
-    shutil.rmtree(f"\\\\?\\{aside}", ignore_errors=True)
-    if aside.exists():
-        return Row("category.vscode_workspace", 0, size - folder_size(aside), values), [str(aside)]
+    size, leftover = deleted
+    if leftover is not None:
+        return Row("category.vscode_workspace", 0, size, values), [str(leftover)]
     record_deleted(f"{workspace.storage}  (VS Code data for {workspace.project})", size)
     return Row("category.vscode_workspace", 1, size, values), []
 

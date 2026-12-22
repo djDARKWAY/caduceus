@@ -295,7 +295,7 @@ def test_after_an_action_estimates_are_refreshed_and_marks_cleared() -> None:
     finished = complete(open_temp_files_action(), Outcome(items=2, bytes_freed=100))
 
     updated = press(finished, Key.ENTER)
-    assert "cleanup.temp_and_logs" in updated.to_estimate
+    assert "cleanup.temp_and_caches" in updated.to_estimate
     assert not updated.marked
 
 
@@ -328,7 +328,7 @@ def test_confirming_run_all_starts_one_combined_action() -> None:
 
 @pytest.mark.parametrize("safe_mode", [True, False])
 def test_cleanup_runs_only_marked_actions_allowed_by_safe_mode(safe_mode: bool) -> None:
-    added = {"cleanup.recent_history", "cleanup.previous_windows", "cleanup.temp_and_logs"}
+    added = {"cleanup.recent_history", "cleanup.previous_windows", "cleanup.temp_and_caches"}
 
     def cleanup(_report: Report) -> Outcome:
         return Outcome(0, 0)

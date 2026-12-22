@@ -46,8 +46,8 @@ def test_system_cache_estimate_includes_delivery_optimization_and_old_wer_report
     for file in (delivery, archive, queue, old_temp):
         os.utime(file, (old, old))
 
-    assert system_caches.estimate_system_caches() == 16
-    outcome = system_caches.clean_system_caches(lambda _: None)
+    assert cleaner.estimate_locations(system_caches.LOCATIONS) == 16
+    outcome = cleaner.clean_locations(system_caches.LOCATIONS, lambda _: None)
 
     assert (outcome.items, outcome.bytes_freed) == (4, 16)
     assert not any(file.exists() for file in (delivery, archive, queue, old_temp))
@@ -67,7 +67,7 @@ def test_system_crash_dumps_are_left_alone_without_administrator(
     old = time.time() - 2 * 3600  # o motor deixa em paz o que tem menos de 1 hora
     os.utime(app_dump, (old, old))
 
-    outcome = temp_and_logs.clean_temp_and_logs(lambda _: None)
+    outcome = cleaner.clean_locations(temp_and_logs.LOCATIONS, lambda _: None)
 
     assert outcome.admin_required
     assert dump.exists()
@@ -87,8 +87,8 @@ def test_system_crash_dumps_are_estimated_and_removed_without_touching_other_fil
     kernel = make_file(tmp_path, r"LiveKernelReports\WATCHDOG\crash.dmp")
     other = make_file(tmp_path, "unrelated.dmp")
 
-    assert temp_and_logs.estimate_temp_and_logs() == 12
-    outcome = temp_and_logs.clean_temp_and_logs(lambda _: None)
+    assert cleaner.estimate_locations(temp_and_logs.LOCATIONS) == 12
+    outcome = cleaner.clean_locations(temp_and_logs.LOCATIONS, lambda _: None)
 
     assert (outcome.items, outcome.bytes_freed) == (3, 12)
     assert not any(file.exists() for file in (full, mini, kernel))
@@ -119,7 +119,7 @@ def test_temporary_files_and_logs_are_cleaned_in_one_go_each_by_its_own_age(
     ):
         os.utime(file, (now - age_hours * 3600, now - age_hours * 3600))
 
-    outcome = temp_and_logs.clean_temp_and_logs(lambda _: None)
+    outcome = cleaner.clean_locations(temp_and_logs.LOCATIONS, lambda _: None)
 
     assert not old_temp.exists() and not old_log.exists()
     assert not orchestrator.exists()  # os .etl do Windows Update, com mais de 24 horas
@@ -149,7 +149,7 @@ def test_system_caches_also_clean_the_defender_and_font_caches_but_never_the_qua
     for file in (support, history, fonts, quarantine):
         os.utime(file, (old, old))
 
-    outcome = system_caches.clean_system_caches(lambda _: None)
+    outcome = cleaner.clean_locations(system_caches.LOCATIONS, lambda _: None)
 
     assert not any(file.exists() for file in (support, history, fonts))
     assert quarantine.exists()
