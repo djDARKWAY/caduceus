@@ -10,7 +10,9 @@ Visual Studio as caches dos IDE da JetBrains (que se reconstroem com uma nova in
 versões antigas das extensões do VS Code. Apaga ainda a base de dados do IntelliSense do C/C++, a
 cache do DotSlash, os arquivos dos JDK descarregados pelo Gradle, os registos dos seus processos
 em segundo plano, as caches do SonarQube, do Expo, do SDK do Android, do Prisma, do Corepack, do
-Deno, do electron-builder, do TypeScript e do analisador do Dart, e os registos e temporários dos
+Deno, do electron-builder, do TypeScript e do analisador do Dart, as caches do sbt/Ivy, do
+Coursier, do vcpkg e do NetBeans, os pacotes já descarregados e o índice do Conda (os ambientes
+ficam), e os registos e temporários dos
 IDE da JetBrains e do Android Studio. Poupa os ambientes virtuais do Poetry, que
 vivem dentro da cache, e não mexe na do Dart enquanto houver ferramentas instaladas globalmente,
 que dependem dela. Os pacotes voltam a ser descarregados na próxima compilação ou instalação (sem
@@ -125,6 +127,28 @@ LOCATIONS = (
         "category.android_studio_cache",
         min_age_hours=LOG_MIN_AGE_HOURS,
         processes=("studio64",),
+    ),
+    Location(r"%USERPROFILE%\.ivy2\cache", "category.ivy_cache"),
+    Location(r"%LOCALAPPDATA%\Coursier\Cache\v1", "category.coursier_cache"),
+    Location(r"%LOCALAPPDATA%\vcpkg\archives", "category.vcpkg_cache"),
+    Location(
+        r"%LOCALAPPDATA%\NetBeans\Cache",
+        "category.netbeans_cache",
+        processes=("netbeans", "netbeans64"),
+    ),
+    # Só o índice e os arquivos descarregados: os pacotes extraídos podem estar ligados a ambientes
+    *(
+        location
+        for root in (
+            rf"{base}\{name}\pkgs"
+            for base in ("%USERPROFILE%", "%LOCALAPPDATA%")
+            for name in ("anaconda3", "miniconda3", "miniforge3")
+        )
+        for location in (
+            Location(rf"{root}\cache", "category.conda_cache"),
+            Location(root, "category.conda_cache", pattern="*.conda", files_only=True),
+            Location(root, "category.conda_cache", pattern="*.tar.bz2", files_only=True),
+        )
     ),
     Location(r"%USERPROFILE%\.android\cache", "category.android_sdk_cache"),
     Location(r"%USERPROFILE%\.cache\prisma", "category.prisma_cache"),

@@ -59,7 +59,86 @@ _AFFINITY = (
     "AffinityPublisher",
 )
 
+_ROBLOX = ("RobloxPlayerBeta", "RobloxStudioBeta")
+_PLAYNITE = ("Playnite.DesktopApp", "Playnite.FullscreenApp", "CefSharp.BrowserSubprocess")
+_DOLPHIN = ("Dolphin",)
+_KODI = ("kodi",)
+
+# O que pode custar trabalho ou descargas grandes a repor: cada um na sua linha da lista, para só
+# sair quando é escolhido
+_COSTLY_LOCATIONS = (
+    # Pode ter bibliotecas instaladas localmente, que não se voltam a descarregar
+    Location(r"%USERPROFILE%\.m2\repository", "category.app_maven"),
+    # Cada modelo sai inteiro, com os atalhos que apontam para os seus ficheiros
+    *(
+        Location(
+            r"%USERPROFILE%\.cache\huggingface\hub",
+            "category.app_hugging_face",
+            pattern=pattern,
+            whole=True,
+        )
+        for pattern in ("models--*", "datasets--*")
+    ),
+    Location(r"%USERPROFILE%\.cache\torch\hub", "category.app_pytorch"),
+    # A base de dados está dentro da pasta `p`: sai tudo junto ou nada
+    Location(
+        r"%USERPROFILE%\.conan2",
+        "category.app_conan",
+        pattern="p",
+        whole=True,
+        processes=("conan",),
+    ),
+)
+
 APP_LOCATIONS = (
+    *_COSTLY_LOCATIONS,
+    *(
+        Location(rf"%LOCALAPPDATA%\Roblox\{folder}", "category.app_roblox", processes=_ROBLOX)
+        for folder in ("logs", "Downloads")
+    ),
+    *web_cache(r"%APPDATA%\Playnite\browsercache", "category.app_playnite", _PLAYNITE),
+    logs(r"%APPDATA%\itch\logs", "category.app_itch", ("itch",), "*"),
+    *(
+        Location(
+            rf"{root}\Dolphin Emulator\Cache\Shaders",
+            "category.app_dolphin",
+            processes=_DOLPHIN,
+        )
+        for root in (r"%USERPROFILE%\Documents", "%APPDATA%")
+    ),
+    Location(
+        r"%USERPROFILE%\Documents\PCSX2\cache",
+        "category.app_pcsx2",
+        processes=("pcsx2", "pcsx2-qt", "pcsx2-qtx64"),
+    ),
+    Location(r"%LOCALAPPDATA%\Godot", "category.app_godot", processes=("Godot",)),
+    # Só as pré-visualizações normais: as inteligentes servem para editar sem os originais
+    Location(
+        r"%USERPROFILE%\Pictures\Lightroom",
+        "category.app_lightroom",
+        pattern="*Catalog Previews.lrdata",
+        whole=True,
+        processes=("Lightroom",),
+    ),
+    # As miniaturas e a base de dados que as indexa saem juntas
+    Location(r"%APPDATA%\Kodi\userdata\Thumbnails", "category.app_kodi", processes=_KODI),
+    Location(
+        r"%APPDATA%\Kodi\userdata\Database",
+        "category.app_kodi",
+        pattern="Textures*.db",
+        files_only=True,
+        processes=_KODI,
+    ),
+    Location(
+        r"%LOCALAPPDATA%\Plex Media Server\Cache\PhotoTranscoder",
+        "category.app_plex",
+        processes=("Plex Media Server",),
+    ),
+    Location(
+        r"%APPDATA%\stremio\stremio-server\stremio-cache",
+        "category.app_stremio",
+        processes=("stremio", "stremio-runtime"),
+    ),
     Location(r"%LOCALAPPDATA%\EADesktop\cache", "category.app_ea", processes=_EA),
     *web_cache(r"%LOCALAPPDATA%\EADesktop\QtWebEngine\Default", "category.app_ea", _EA),
     Location(r"%LOCALAPPDATA%\Electronic Arts\EA Desktop\Cache", "category.app_ea", processes=_EA),
@@ -167,6 +246,14 @@ APP_LOCATIONS = (
 _TOR = ("firefox", "tor", "torbrowser")
 _ARC = ("Arc", "ArcBrowser")
 BROWSER_LOCATIONS = (
+    *(
+        Location(rf"%LOCALAPPDATA%\{folder}\Profiles\*\cache2", label, processes=(process,))
+        for folder, label, process in (
+            ("zen", "category.browser_zen", "zen"),
+            ("Floorp", "category.browser_floorp", "floorp"),
+            ("Thunderbird", "category.app_thunderbird", "thunderbird"),
+        )
+    ),
     *(
         Location(
             rf"{root}\Tor Browser\Browser\TorBrowser\Data\Browser\{profile}\{cache}",

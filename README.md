@@ -186,6 +186,8 @@ Podes combinar várias limpezas e escolher individualmente os navegadores, as ap
 
 **Versões antigas.** A lista das aplicações tem uma linha com as versões que já foram substituídas: nas aplicações instaladas com o Squirrel (Discord, GitHub Desktop, Postman, MongoDB Compass, entre outras) fica a mais recente, no Opera ficam a instalada e as mais novas, e no Ubisoft Connect ficam as duas mais recentes, a instalada e a que ainda possa estar por aplicar. Cada versão antiga apaga-se inteira ou nada, e as aplicações abertas são ignoradas. Na linha dos instaladores de atualizações saem também os pacotes `.nupkg` do Squirrel, pelo que a atualização seguinte pode descarregar a aplicação toda.
 
+**Caches caras de repor.** As linhas do Maven, do Hugging Face, do PyTorch e do Conan só saem quando são escolhidas (ou com a tecla `A`, que marca todas). Voltar a descarregar os modelos pode demorar muito, e o que foi instalado ou compilado localmente no Maven e no Conan não se volta a obter.
+
 **Cópias do TLauncher.** A linha **Minecraft backups (TLauncher)** apaga as cópias de segurança de mundos e modpacks em `.minecraft\backup`. Não se voltam a gerar: depois de apagadas, não há como recuperar um mundo a partir delas. Os mundos em uso não são tocados.
 
 **Android.** **Clean Android emulators and NDK** lista os emuladores e as versões do NDK, com o tamanho e a data da última alteração. Nada vem marcado, há sempre confirmação e nunca entra em **FAST CLEANUPS** nem em **ALL CLEANUPS**. Um emulador apagado perde as apps e os dados. Um projeto preso a uma versão do NDK apagada volta a descarregá-la. O que está em uso fica inteiro.

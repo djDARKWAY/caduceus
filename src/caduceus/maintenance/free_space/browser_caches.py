@@ -2,7 +2,8 @@ r"""
 Limpar as caches dos navegadores
 
 Apaga as caches dos navegadores instalados (Chrome, Edge, Brave, Vivaldi, Opera, Opera GX e
-Firefox, Tor Browser, LibreWolf, Waterfox e Arc), dos perfis conhecidos: a cache de páginas,
+Firefox, Tor Browser, LibreWolf, Waterfox, Zen, Floorp e Arc) e do Thunderbird, dos perfis
+conhecidos: a cache de páginas,
 código e gráficos. Preserva cookies, palavras-passe, histórico, extensões e armazenamento offline.
 Os navegadores abertos são ignorados.
 """

@@ -64,3 +64,23 @@ def test_tlauncher_backups_spare_the_worlds(
     cleaner.clean_locations(locations, lambda _: None)
 
     assert not backup.exists() and world.exists()
+
+
+def test_lightroom_smart_previews_survive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
+    catalog = tmp_path / "Pictures" / "Lightroom"
+    previews = catalog / "Lightroom Catalog Previews.lrdata"
+    smart = catalog / "Lightroom Catalog Smart Previews.lrdata"
+    for folder in (previews, smart):
+        folder.mkdir(parents=True)
+        (folder / "data.bin").write_bytes(b"data")
+    locations = tuple(
+        location
+        for location in app_caches.LOCATIONS
+        if location.label_key == "category.app_lightroom"
+    )
+
+    cleaner.clean_locations(locations, lambda _: None)
+
+    assert not previews.exists() and smart.exists()

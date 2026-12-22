@@ -10,7 +10,9 @@ modpacks que o TLauncher faz, que não se voltam a gerar), a loja, as transferê
 os shaders e os registos do Steam, o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de
 multimédia), o OneDrive e o Google Drive (só os registos), e os instaladores que as aplicações
 descarregam para se atualizarem (Squirrel e electron-updater). Limita-se às caches e registos
-conhecidos.
+conhecidos. Limpa ainda o Roblox, o Playnite, o itch, o Dolphin, o PCSX2, o Godot, as
+pré-visualizações do Lightroom, o Kodi, o Plex, o Stremio e, cada um na sua linha, o que é caro
+de repor: Maven, Hugging Face, PyTorch e Conan.
 As aplicações abertas são preservadas, sem terminar processos.
 """
 
