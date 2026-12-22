@@ -10,7 +10,11 @@ from dataclasses import replace
 from caduceus.config import EXPLORER_EXE
 from caduceus.maintenance.actions import Outcome, Report, Step
 from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
-from caduceus.maintenance.performance.restart_explorer import start_explorer, stop_explorer
+from caduceus.maintenance.performance.restart_explorer import (
+    shell_token,
+    start_explorer,
+    stop_explorer,
+)
 
 _EXPLORER_CACHE = r"%LOCALAPPDATA%\Microsoft\Windows\Explorer"
 LOCATIONS = (
@@ -21,13 +25,16 @@ LOCATIONS = (
 
 def clean_icon_cache(report: Report) -> Outcome:
     report(Step("cleanup.icon_cache.step", 0, 0))
-    if not stop_explorer():
-        return Outcome(0, 0, failures=(EXPLORER_EXE,))
+    token = shell_token()
     try:
-        outcome = clean_locations(LOCATIONS, report)
+        outcome = (
+            clean_locations(LOCATIONS, report)
+            if stop_explorer()
+            else Outcome(0, 0, failures=(EXPLORER_EXE,))
+        )
     finally:
-        restarted = start_explorer()
-    if not restarted:
+        restarted = start_explorer(token)
+    if not restarted and EXPLORER_EXE not in outcome.failures:
         return replace(outcome, failures=(*outcome.failures, EXPLORER_EXE))
     return outcome
 

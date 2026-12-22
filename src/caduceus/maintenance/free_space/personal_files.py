@@ -570,6 +570,8 @@ def delete_empty_folders(folders: Sequence[Path], roots: Sequence[Path]) -> Acti
         removed = 0
         for index, path in enumerate(ordered):
             report(Step("cleanup.cleaning.step", index, len(ordered), {"path": str(path)}))
+            if not os.path.lexists(path):
+                continue  # outra limpeza do mesmo lote já a apagou, por exemplo a dos restos
             root = _allowed_root(path, roots)
             tree = None if root is None else _empty_tree(path, root)
             if tree is None:

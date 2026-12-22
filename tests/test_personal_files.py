@@ -167,6 +167,17 @@ def test_empty_folders_inside_an_installed_program_are_part_of_it(
     assert set(found) == {programs / "Vendor" / "Removed", programs / "Gone"}
 
 
+def test_folder_already_removed_by_another_cleanup_is_not_a_failure(personal_root: Path) -> None:
+    folder = personal_root / "folder"
+    folder.mkdir()
+    found = personal_files.find_empty_folders([personal_root])
+    folder.rmdir()
+
+    outcome = personal_files.delete_empty_folders(found, [personal_root])(lambda _: None)
+
+    assert outcome.items == 0 and not outcome.failures
+
+
 def test_empty_folder_with_new_data_stream_is_preserved(personal_root: Path) -> None:
     folder = personal_root / "folder"
     folder.mkdir()
