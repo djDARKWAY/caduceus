@@ -783,6 +783,7 @@ def _render_confirmation(
                 "cleanup.duplicates": "cleanup.confirm.duplicates",
                 "cleanup.orphan_caches": "cleanup.confirm.leftovers",
                 "cleanup.recycle_bin": "cleanup.confirm.recycle",
+                "cleanup.docker": "cleanup.confirm.docker",
                 "cleanup.recent_history": "cleanup.confirm.history",
                 "cleanup.restore_points": "cleanup.confirm.restore",
                 "cleanup.previous_windows": "cleanup.confirm.previous_windows",
@@ -790,8 +791,6 @@ def _render_confirmation(
             for key, message in extra.items():
                 if key in selected:
                     warning.append(Text(texts[message], style=WARNING))
-            if selected & {"cleanup.docker_images", "cleanup.docker_cache"}:
-                warning.append(Text(texts["cleanup.confirm.docker"], style=WARNING))
             if "cleanup.node_modules" in selected:
                 saved = navigation.subselections["cleanup.node_modules"].item
                 message = "cleanup.confirm.node_modules"

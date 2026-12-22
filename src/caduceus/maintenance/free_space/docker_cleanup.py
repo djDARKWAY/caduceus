@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.cancellation import run_process
+from caduceus.maintenance.free_space.run_all import run_all
 from caduceus.maintenance.system_tool import free_bytes
 
 _DAYS = 30
@@ -185,5 +186,19 @@ def clean_docker_cache(report: Report) -> Outcome:
         0,
         freed,
         ("Docker build cache",) if result is None else (),
-        rows=(Row("cleanup.docker_cache", None, freed),),
+        rows=(Row("cleanup.docker.cache", None, freed),),
     )
+
+
+def estimate_docker() -> int | None:
+    sizes = (estimate_docker_images(), estimate_docker_cache())
+    known = [size for size in sizes if size is not None]
+    return sum(known) if known else None
+
+
+def clean_docker(report: Report) -> Outcome:
+    stages = (
+        ("cleanup.docker.images", False, clean_docker_images),
+        ("cleanup.docker.cache", False, clean_docker_cache),
+    )
+    return run_all(stages)(report)

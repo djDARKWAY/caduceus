@@ -58,12 +58,7 @@ from caduceus.maintenance.free_space.developer_caches import (
     estimate_developer_caches,
     preview_developer_caches,
 )
-from caduceus.maintenance.free_space.docker_cleanup import (
-    clean_docker_cache,
-    clean_docker_images,
-    estimate_docker_cache,
-    estimate_docker_images,
-)
+from caduceus.maintenance.free_space.docker_cleanup import clean_docker, estimate_docker
 from caduceus.maintenance.free_space.previous_windows import (
     clean_previous_windows,
     estimate_previous_windows,
@@ -171,17 +166,10 @@ CLEANUP_MENU = Menu(
             description_key="cleanup.duplicates.description",
         ),
         MenuItem(
-            "cleanup.docker_images",
-            action=clean_docker_images,
-            estimate=estimate_docker_images,
-            description_key="cleanup.docker_images.description",
-            slow=True,
-        ),
-        MenuItem(
-            "cleanup.docker_cache",
-            action=clean_docker_cache,
-            estimate=estimate_docker_cache,
-            description_key="cleanup.docker_cache.description",
+            "cleanup.docker",
+            action=clean_docker,
+            estimate=estimate_docker,
+            description_key="cleanup.docker.description",
             slow=True,
         ),
         MenuItem(

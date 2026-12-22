@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.free_space import docker_cleanup as docker
 
 
@@ -74,6 +75,22 @@ def test_build_cache_filters_are_applied_to_estimate_and_cleanup(
     for args in (commands[1], commands[3]):
         assert args[2:4] == ["--builder", "default"]
         assert {"until=720h", "type!=exec.cachemount", "inuse=false", "shared=false"} <= set(args)
+
+
+def test_docker_cleanup_runs_both_parts_even_when_one_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(docker, "estimate_docker_images", lambda: None)
+    monkeypatch.setattr(docker, "estimate_docker_cache", lambda: 5)
+    monkeypatch.setattr(
+        docker, "clean_docker_images", lambda _: Outcome(0, 0, failures=("Docker images",))
+    )
+    monkeypatch.setattr(docker, "clean_docker_cache", lambda _: Outcome(0, 7))
+
+    outcome = docker.clean_docker(lambda _: None)
+
+    assert docker.estimate_docker() == 5
+    assert (outcome.bytes_freed, outcome.failures) == (7, ("Docker images",))
 
 
 def test_remote_context_is_not_eligible(monkeypatch: pytest.MonkeyPatch) -> None:
