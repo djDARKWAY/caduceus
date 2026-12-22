@@ -200,30 +200,45 @@ def make_old(*folders: Path) -> None:
         os.utime(folder, (old, old))
 
 
-def test_only_old_empty_top_folders_of_app_data_are_listed_and_removed(
+def test_old_empty_application_folders_are_listed_at_any_depth_and_removed(
     personal_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("USERPROFILE", str(personal_root))
     app_data = personal_root / "AppData"
     local = app_data / "Local"
     gone = local / "Gone" / "cache"
-    gone.mkdir(parents=True)
-    make_old(gone, gone.parent)
-    recent = local / "JustCreated"
-    recent.mkdir()
-    kept = local / "Temp"  # o Windows conta encontrá-la
-    kept.mkdir()
     used = local / "App"
-    (used / "plugins").mkdir(parents=True)
+    nested = used / "data" / "old"
+    tool_data = personal_root / ".tool" / "sessions"
+    program = local / "Program"
+    project = local / "Project"
+    repository = local / "Repository"
+    kept = local / "Temp"  # o Windows conta encontrá-la
+    loose = personal_root / "not-a-dot-folder"  # no perfil só contam as começadas por ponto
+    recent = local / "JustCreated"
+    for folder in (gone, nested, tool_data, program / "plugins", project / "empty", kept, loose):
+        folder.mkdir(parents=True)
+    (repository / "objects").mkdir(parents=True)
+    (repository / "refs").mkdir()
     (used / "app.dat").write_bytes(b"x")
-    make_old(kept, used / "plugins", used)
+    (program / "program.exe").write_bytes(b"x")
+    (project / "package.json").write_bytes(b"{}")
+    (repository / "HEAD").write_bytes(b"ref")
+    make_old(gone, gone.parent, nested, nested.parent, used, tool_data, tool_data.parent)
+    make_old(program / "plugins", project / "empty", repository / "refs", kept, loose)
+    recent.mkdir()
     # Como o AppData a sério, que vem oculto
     assert ctypes.windll.kernel32.SetFileAttributesW(str(app_data), stat.FILE_ATTRIBUTE_HIDDEN)
+    roots = personal_files.app_data_roots()
 
-    found = personal_files.find_empty_app_data_folders([local])
+    found = personal_files.find_empty_app_data_folders(roots)
 
-    assert found == [local / "Gone"]
-    outcome = personal_files.delete_empty_folders(found, [local])(lambda _: None)
-    assert outcome.items == 2 and not outcome.failures
-    assert not (local / "Gone").exists()
-    assert (used / "plugins").is_dir() and recent.is_dir() and kept.is_dir()
+    assert set(found) == {local / "Gone", used / "data", personal_root / ".tool"}
+    outcome = personal_files.delete_empty_folders(found, roots)(lambda _: None)
+    assert outcome.items == 6 and not outcome.failures
+    assert not any(folder.exists() for folder in found)
+    assert all(
+        folder.is_dir()
+        for folder in (program / "plugins", project / "empty", repository / "refs", kept, loose)
+    )
+    assert recent.is_dir() and used.is_dir()

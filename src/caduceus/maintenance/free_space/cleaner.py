@@ -285,6 +285,31 @@ def _roots(location: Location) -> list[Path]:
     return [Path(match) for match in sorted(glob.glob(expanded))]
 
 
+def subfolders(folder: Path) -> list[Path]:
+    """As pastas diretamente dentro de `folder`, sem atalhos nem junções."""
+    if not folder.is_absolute():
+        return []  # uma variável em falta não pode apontar a procura para a pasta atual
+    try:
+        with os.scandir(folder) as listing:
+            return [
+                Path(entry.path)
+                for entry in listing
+                if entry.is_dir(follow_symlinks=False) and not entry.is_junction()
+            ]
+    except OSError:
+        return []
+
+
+def cleaned_folders(locations: Sequence[Location]) -> tuple[str, ...]:
+    """As pastas que os locais esvaziam por inteiro, em minúsculas e terminadas em separador."""
+    return tuple(
+        str(root).casefold() + os.sep
+        for location in locations
+        if location.pattern == "*"
+        for root in _roots(location)
+    )
+
+
 # As pastas de cache que as aplicações baseadas no Chromium guardam dentro de cada perfil. A `Code
 # Cache` já inclui a `Code Cache\js`
 _CHROMIUM_CACHE_FOLDERS = ("Cache", "Code Cache", "GPUCache")

@@ -25,6 +25,7 @@ from caduceus.config import (
     DNS_TEST_NAME,
     PING_HOST,
     STABILITY_WINDOW_DAYS,
+    UNKNOWN_FOLDER_MIN_AGE_DAYS,
 )
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
@@ -43,6 +44,7 @@ from caduceus.controllers.tables import (
     programs_menu,
     startup_menu,
     tasks_menu,
+    unknown_folders_menu,
     updates_menu,
     vscode_workspaces_menu,
 )
@@ -167,6 +169,12 @@ CLEANUP_MENU = Menu(
             "cleanup.orphan_caches",
             submenu_loader=orphan_caches_menu,
             description_key="cleanup.orphan_caches.description",
+        ),
+        MenuItem(
+            "cleanup.unknown_folders",
+            submenu_loader=unknown_folders_menu,
+            description_key="cleanup.unknown_folders.description",
+            description_values={"days": str(UNKNOWN_FOLDER_MIN_AGE_DAYS)},
         ),
         MenuItem(
             "cleanup.empty_folders",

@@ -4,9 +4,9 @@ Limpar as caches das aplicações
 Apaga as caches de aplicações conhecidas: Discord, Slack, Microsoft Teams, Telegram, Signal,
 Spotify, Zoom (neste, os registos), TikTok LIVE Studio, Hydra, uTorrent Web, pgAdmin, a NVIDIA App,
 Google Earth, Office (suplementos), Clipchamp, o novo Outlook, Claude, xrevive, MongoDB Compass,
-Notion, Obsidian, Figma, Postman, VS Code (incluindo as
-extensões descarregadas), Cursor, GitHub Desktop, a loja e a cache de transferências do Steam
-(`depotcache`), o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de multimédia), o
+Notion, Obsidian, Figma, Postman, VS Code (incluindo as extensões descarregadas), Cursor, GitHub
+Desktop, OBS Studio, VLC, Minecraft, a loja, as transferências (`depotcache`), os shaders e os
+registos do Steam, o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de multimédia), o
 OneDrive e o Google Drive (só os registos), e os instaladores que as aplicações descarregam para se
 atualizarem (Squirrel e electron-updater). Limita-se às caches e registos conhecidos.
 As aplicações abertas são preservadas, sem terminar processos.
@@ -14,6 +14,7 @@ As aplicações abertas são preservadas, sem terminar processos.
 
 from dataclasses import replace
 
+from caduceus.config import LOG_MIN_AGE_HOURS
 from caduceus.maintenance.free_space.cleaner import (
     Location,
     chromium_caches,
@@ -94,6 +95,25 @@ _LEGACY_LOCATIONS = (
     *chromium_caches(r"%LOCALAPPDATA%\Steam\htmlcache\*", _STEAM),
     Location(r"%PROGRAMFILES(X86)%\Steam\depotcache", _STEAM),
     Location(r"%PROGRAMFILES(X86)%\Steam\appcache\httpcache", _STEAM),
+    Location(r"%PROGRAMFILES(X86)%\Steam\steamapps\shadercache", _STEAM),
+    Location(r"%PROGRAMFILES(X86)%\Steam\logs", _STEAM, min_age_hours=LOG_MIN_AGE_HOURS),
+    Location(r"%PROGRAMFILES(X86)%\Steam\dumps", _STEAM, min_age_hours=LOG_MIN_AGE_HOURS),
+    Location(r"%APPDATA%\Code\logs", _VSCODE, min_age_hours=LOG_MIN_AGE_HOURS),
+    *(
+        Location(
+            rf"%APPDATA%\obs-studio\{folder}", "category.app_obs", min_age_hours=LOG_MIN_AGE_HOURS
+        )
+        for folder in ("logs", "crashes", "profiler_data")
+    ),
+    Location(r"%APPDATA%\vlc\art", "category.app_vlc"),
+    *(
+        Location(
+            rf"%APPDATA%\.minecraft\{folder}",
+            "category.app_minecraft",
+            min_age_hours=LOG_MIN_AGE_HOURS,
+        )
+        for folder in ("logs", "crash-reports")
+    ),
     *chromium_caches(r"%APPDATA%\Microsoft\Teams", "category.app_teams"),
     *chromium_caches(_NEW_TEAMS + r"\EBWebView\Default", "category.app_teams"),
     Location(r"%LOCALAPPDATA%\Spotify\Data", "category.app_spotify"),
@@ -135,6 +155,9 @@ _PROCESSES = {
     "category.app_postman": ("Postman",),
     "category.app_epic": ("EpicGamesLauncher", "EpicWebHelper"),
     _STEAM: ("steam", "steamwebhelper"),
+    "category.app_obs": ("obs64", "obs32"),
+    "category.app_vlc": ("vlc",),
+    "category.app_minecraft": ("javaw", "Minecraft", "MinecraftLauncher"),
     "category.app_teams": ("Teams", "ms-teams"),
     "category.app_spotify": ("Spotify",),
     "category.app_telegram": ("Telegram",),

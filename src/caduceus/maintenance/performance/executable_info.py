@@ -52,13 +52,26 @@ class ExecutableInfo:
     from_microsoft: bool
 
 
-def describe(executable: str) -> ExecutableInfo:
-    """O nome legível e o fabricante de um executável (vazio se não se consegue ler)."""
+def _version_block(executable: str) -> ctypes.Array[ctypes.c_char] | None:
     size = _info_size(executable, None)
     if not size:
-        return ExecutableInfo(None, False)
+        return None
     block = ctypes.create_string_buffer(size)
-    if not _get_info(executable, 0, size, block):
+    return block if _get_info(executable, 0, size, block) else None
+
+
+def maker_and_product(executable: str) -> tuple[str, str]:
+    """O fabricante e o nome do produto de um executável (vazios se não se conseguem ler)."""
+    block = _version_block(executable)
+    if block is None:
+        return "", ""
+    return _read_field(block, "CompanyName"), _read_field(block, "ProductName")
+
+
+def describe(executable: str) -> ExecutableInfo:
+    """O nome legível e o fabricante de um executável (vazio se não se consegue ler)."""
+    block = _version_block(executable)
+    if block is None:
         return ExecutableInfo(None, False)
     product = _read_field(block, "ProductName")
     description = _read_field(block, "FileDescription")

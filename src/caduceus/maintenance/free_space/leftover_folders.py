@@ -31,6 +31,10 @@ _UNINSTALL_KEYS = (
     (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
 )
 _SERVICES_KEY = r"SYSTEM\CurrentControlSet\Services"
+_STORE_PACKAGES_KEY = (
+    r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
+    r"\AppModel\Repository\Packages"
+)
 # Onde as pastas dos fabricantes costumam ficar. Os documentos ficam de fora: têm jogos gravados
 _LOCATION_VARIABLES = (
     "ProgramFiles",
@@ -87,6 +91,28 @@ VENDORS = (
     Vendor(("ClickUp",), ("ClickUp",)),
     Vendor(("Antigravity", "Antigravity IDE", "antigravity-updater"), ("Antigravity",)),
     Vendor(("Thunderstore Mod Manager",), ("Thunderstore", "Overwolf")),
+    Vendor(("Overwolf",), ("Overwolf",)),
+    Vendor(("AmazonGameStudios", "Amazon Games"), ("Amazon Games", "Amazon Game Studios")),
+    Vendor(("com.oxygenxml",), ("Oxygen XML", "SyncRO Soft")),
+    Vendor(("discord",), ("Discord",)),
+    Vendor(("Slack",), ("Slack",)),
+    Vendor(("Zoom",), ("Zoom",)),
+    Vendor(("Spotify",), ("Spotify",)),
+    Vendor(("Telegram Desktop",), ("Telegram",)),
+    Vendor(("Notion",), ("Notion",)),
+    Vendor(("Figma",), ("Figma",)),
+    Vendor(("obsidian",), ("Obsidian",)),
+    Vendor(("Postman",), ("Postman",)),
+    Vendor(("Insomnia",), ("Insomnia",)),
+    Vendor(("GitKraken",), ("GitKraken",)),
+    Vendor(("obs-studio",), ("OBS Studio",)),
+    Vendor(("vlc",), ("VLC",)),
+    Vendor(("uTorrent", "uTorrent Web"), ("uTorrent", "µTorrent")),
+    Vendor(("BitTorrent",), ("BitTorrent",)),
+    Vendor(("qBittorrent",), ("qBittorrent",)),
+    Vendor(("CurseForge",), ("CurseForge",)),
+    Vendor(("Medal",), ("Medal",)),
+    Vendor(("Mendeley Desktop", "Mendeley Reference Manager"), ("Mendeley",)),
 )
 _VENDOR_BY_FOLDER = {name.casefold(): vendor for vendor in VENDORS for name in vendor.folders}
 
@@ -97,9 +123,14 @@ class Leftover:
     size: int
 
 
+def is_known_folder(name: str) -> bool:
+    """Se a pasta é de um fabricante da lista, que se trata aqui."""
+    return name.casefold() in _VENDOR_BY_FOLDER
+
+
 @dataclass(frozen=True)
-class _Installed:
-    names: tuple[str, ...]  # o nome e o editor de cada programa registado
+class Installed:
+    names: tuple[str, ...]  # o nome e o editor de cada programa registado e aplicação da Store
     executables: tuple[str, ...]  # caminhos que existem, em minúsculas
 
 
@@ -147,10 +178,18 @@ def _registered_programs() -> tuple[list[str], list[str]]:
     return names, paths
 
 
-def _installed() -> _Installed | None:
+def _store_packages() -> Iterator[str]:
+    for key in _subkeys(winreg.HKEY_CURRENT_USER, _STORE_PACKAGES_KEY):
+        package = key.rsplit("\\", 1)[1].split("_")[0]
+        # «SpotifyAB.SpotifyMusic» só se compara com «Spotify» depois de separadas as palavras
+        yield " ".join(re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", package))
+
+
+def installed_software() -> Installed | None:
     """O que prova que há software instalado, ou None se não se conseguiu verificar."""
     try:
         names, paths = _registered_programs()
+        names += _store_packages()
         for key in _subkeys(winreg.HKEY_LOCAL_MACHINE, _SERVICES_KEY):
             command = _value(winreg.HKEY_LOCAL_MACHINE, key, "ImagePath")
             if found := _existing_path(command):
@@ -160,10 +199,10 @@ def _installed() -> _Installed | None:
     running = memory_by_executable()
     if not running:
         return None
-    return _Installed(tuple(names), (*paths, *(path.casefold() for path in running)))
+    return Installed(tuple(names), (*paths, *(path.casefold() for path in running)))
 
 
-def _is_installed(vendor: Vendor, folders: Sequence[Path], installed: _Installed) -> bool:
+def _is_installed(vendor: Vendor, folders: Sequence[Path], installed: Installed) -> bool:
     words = "|".join(re.escape(name) for name in vendor.names)
     pattern = re.compile(rf"(?<!\w)(?:{words})(?!\w)", re.IGNORECASE)
     if any(pattern.search(name) for name in installed.names):
@@ -198,7 +237,7 @@ def _vendor_folders() -> dict[Vendor, list[Path]]:
 
 def _orphan_folders() -> list[Path]:
     candidates = _vendor_folders()
-    if not candidates or (installed := _installed()) is None:
+    if not candidates or (installed := installed_software()) is None:
         return []
     return [
         folder

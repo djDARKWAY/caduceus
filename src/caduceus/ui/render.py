@@ -838,6 +838,7 @@ def _render_confirmation(
             extra = {
                 "cleanup.duplicates": "cleanup.confirm.duplicates",
                 "cleanup.orphan_caches": "cleanup.confirm.leftovers",
+                "cleanup.unknown_folders": "cleanup.confirm.unknown",
                 "cleanup.recycle_bin": "cleanup.confirm.recycle",
                 "cleanup.android": "cleanup.confirm.android",
                 "cleanup.docker": "cleanup.confirm.docker",

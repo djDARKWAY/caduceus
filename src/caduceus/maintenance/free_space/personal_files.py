@@ -3,8 +3,9 @@ Duplicados e pastas vazias
 
 Deteção e remoção conservadora. Os duplicados procuram-se só nas pastas pessoais, e só entre
 ficheiros do utilizador com o mesmo nome e o mesmo conteúdo. As pastas vazias procuram-se nas
-pastas pessoais e nos discos fixos; de cada árvore de pastas vazias mostra-se só a de cima. No
-AppData só contam as pastas do primeiro nível, vazias há algum tempo.
+pastas pessoais, nos discos fixos, no AppData e nas pastas do perfil começadas por ponto; de cada
+árvore de pastas vazias mostra-se só a de cima. Nas pastas das aplicações só contam as que estão
+vazias há algum tempo.
 """
 
 import ctypes
@@ -82,8 +83,19 @@ _WINDOWS_OWNED = {
 }
 _PROGRAM_FOLDER_VARIABLES = ("ProgramFiles", "ProgramFiles(x86)", "ProgramData")
 # No primeiro nível do AppData, o que o Windows e os instaladores contam encontrar, mesmo vazio
-_APP_DATA_KEPT = frozenset(
-    {"microsoft", "packages", "programs", "publishers", "temp", "virtualstore"}
+APP_DATA_KEPT = frozenset(
+    {
+        "comms",
+        "connecteddevicesplatform",
+        "microsoft",
+        "packages",
+        "peerdistrepub",
+        "placeholdertilelogofolder",
+        "programs",
+        "publishers",
+        "temp",
+        "virtualstore",
+    }
 )
 _SECONDS_PER_DAY = 86400
 # Só conteúdo do utilizador. Os ficheiros de dados e de configuração das aplicações (presets, dados
@@ -146,9 +158,10 @@ class DuplicateGroup:
         return (len(self.paths) - 1) * self.size
 
 
-def _excluded_name(path: Path, excluded: set[str] = _EXCLUDED) -> bool:
+def _excluded_name(path: Path, excluded: set[str] = _EXCLUDED, dot_names: bool = False) -> bool:
     name = path.name.casefold()
-    return name.startswith((".", "$", "onedrive - ")) or name in excluded
+    prefixes = ("$", "onedrive - ") if dot_names else (".", "$", "onedrive - ")
+    return name.startswith(prefixes) or name in excluded
 
 
 def _safe_info(path: Path, *, allow_hidden: bool = False) -> os.stat_result | None:
@@ -418,10 +431,11 @@ def _app_data() -> Path | None:
     return Path(profile) / "AppData" if profile else None
 
 
-def _protected(path: Path, programs: frozenset[Path]) -> bool:
-    """Se a procura de pastas vazias não pode entrar em `path`."""
+def _protected(path: Path, programs: frozenset[Path], dot_names: bool = False) -> bool:
+    """Se a procura de pastas vazias não pode entrar em `path`. `dot_names` deixa entrar nas
+    pastas começadas por ponto, que nas pastas das aplicações são dados como os outros."""
     name = path.name.casefold()
-    if _excluded_name(path, _EXCLUDED_ANYWHERE):
+    if _excluded_name(path, _EXCLUDED_ANYWHERE, dot_names):
         return True
     if path.parent == Path(path.anchor):
         return name in _SYSTEM_ROOT_FOLDERS
@@ -437,7 +451,8 @@ def _safe_folder(path: Path, root: Path) -> bool:
         return False
     programs = _program_folders()
     parts = (path, *path.parents)
-    if any(root in part.parents and _protected(part, programs) for part in parts):
+    dot_names = root in app_data_roots()
+    if any(root in part.parents and _protected(part, programs, dot_names) for part in parts):
         return False
     hidden_by_windows = programs | {_app_data()}
     return all(
@@ -453,20 +468,22 @@ def _listing(path: Path) -> list[os.DirEntry[str]] | None:
         return None
 
 
-def _searchable(entry: os.DirEntry[str], programs: frozenset[Path]) -> bool:
+def _searchable(
+    entry: os.DirEntry[str], programs: frozenset[Path], dot_names: bool = False
+) -> bool:
     """Se a entrada é uma pasta onde a procura pode entrar. Usa o que a listagem já trouxe, sem
     mais chamadas ao sistema."""
-    path = Path(entry.path)
     try:
         if not entry.is_dir(follow_symlinks=False) or entry.is_junction():
             return False
         attributes = entry.stat(follow_symlinks=False).st_file_attributes
     except OSError:
         return False
+    path = Path(entry.path)  # só para as pastas: há muito mais ficheiros do que pastas
     unsafe = _UNSAFE_ATTRIBUTES
     if path in programs:
         unsafe &= ~_HIDDEN_OR_SYSTEM
-    return not attributes & unsafe and not _protected(path, programs)
+    return not attributes & unsafe and not _protected(path, programs, dot_names)
 
 
 def empty_folder_roots() -> tuple[Path, ...]:
@@ -511,10 +528,12 @@ def find_empty_folders(roots: Sequence[Path]) -> list[Path]:
 
 
 def app_data_roots() -> tuple[Path, ...]:
+    """Onde as aplicações guardam os seus dados: as três pastas do AppData e o perfil, onde só
+    contam as pastas começadas por ponto."""
     app_data = _app_data()
     if app_data is None:
         return ()
-    return tuple(app_data / name for name in ("Local", "LocalLow", "Roaming"))
+    return (*(app_data / name for name in ("Local", "LocalLow", "Roaming")), app_data.parent)
 
 
 def _untouched_since(folders: Sequence[Path], cutoff: float) -> bool:
@@ -524,21 +543,53 @@ def _untouched_since(folders: Sequence[Path], cutoff: float) -> bool:
         return False
 
 
+def _holds_program_or_project(entries: Sequence[os.DirEntry[str]]) -> bool:
+    """Se as vazias lá dentro fazem parte de um programa, de um projeto ou de um repositório."""
+    names = {entry.name.casefold() for entry in entries}
+    return (
+        any(_is_project_marker(name) or name.endswith((".exe", ".dll")) for name in names)
+        or {"head", "objects"} <= names  # um repositório git sem árvore de trabalho
+    )
+
+
 def find_empty_app_data_folders(roots: Sequence[Path]) -> list[Path]:
-    """As pastas do primeiro nível de cada raiz que estão vazias por inteiro e sem alterações há
-    `APP_DATA_EMPTY_MIN_AGE_DAYS` dias. Mais abaixo não se procura: as pastas vazias que as
-    aplicações têm lá dentro fazem parte delas."""
+    """A pasta de cima de cada árvore de pastas vazias das aplicações, a qualquer profundidade, sem
+    alterações há `APP_DATA_EMPTY_MIN_AGE_DAYS` dias."""
     cutoff = time.time() - APP_DATA_EMPTY_MIN_AGE_DAYS * _SECONDS_PER_DAY
+    programs = _program_folders()
+    app_data = _app_data()
+    profile = app_data.parent if app_data else None
     found: list[Path] = []
+
+    def offer(trees: Sequence[list[Path]]) -> None:
+        found.extend(tree[-1] for tree in trees if _untouched_since(tree, cutoff))
+
+    def empty_tree(folder: Path) -> list[Path] | None:
+        """A pasta e as de dentro, se está toda vazia; senão oferece as vazias que lá encontra."""
+        checkpoint()
+        entries = _listing(folder) if len(folder.parts) <= 200 else None
+        if entries is None or _holds_program_or_project(entries):
+            return None
+        inside = (
+            empty_tree(Path(entry.path))
+            for entry in entries
+            if _searchable(entry, programs, dot_names=True)
+        )
+        trees = [tree for tree in inside if tree is not None]
+        if len(trees) == len(entries) and _empty_directory_handle(folder, delete=False):
+            return [*(path for tree in trees for path in tree), folder]
+        offer(trees)
+        return None
+
     for root in roots:
         for entry in _listing(root) or ():
-            checkpoint()
-            path = Path(entry.path)
-            if entry.name.casefold() in _APP_DATA_KEPT or _allowed_root(path, [root]) is None:
+            name = entry.name.casefold()
+            if name in APP_DATA_KEPT or (root == profile and not name.startswith(".")):
                 continue
-            tree = _empty_tree(path, root)
-            if tree and _untouched_since(tree, cutoff):
-                found.append(path)
+            if _searchable(entry, programs, dot_names=True):
+                tree = empty_tree(Path(entry.path))
+                if tree is not None:
+                    offer([tree])
     return found
 
 
@@ -599,11 +650,13 @@ def _allowed_root(folder: Path, roots: Sequence[Path]) -> Path | None:
     """A raiz de onde a pasta veio, se continua a poder apagar-se: nem a própria raiz, nem a pasta
     de um programa, nem algo dentro de um projeto."""
     programs = _program_folders()
+    app_data = app_data_roots()
     for root in roots:
         if root not in folder.parents or folder in programs or not _safe_folder(folder, root):
             continue
         inside = [p for p in folder.parents if p == root or root in p.parents]
-        if any(p != Path(p.anchor) and _project_directory(p) for p in inside):
+        # Um ficheiro solto na raiz de um disco ou das pastas das aplicações não as torna um projeto
+        if any(p != Path(p.anchor) and p not in app_data and _project_directory(p) for p in inside):
             return None
         return root
     return None

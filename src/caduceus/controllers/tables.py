@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from caduceus.analysis.findings import Analysis, Finding, warnings_of
-from caduceus.config import MAX_LISTED_PLACES
+from caduceus.config import APP_DATA_EMPTY_MIN_AGE_DAYS, MAX_LISTED_PLACES
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Percent
 from caduceus.maintenance.apps.installed_programs import (
     InstalledProgram,
@@ -31,7 +31,14 @@ from caduceus.maintenance.apps.winget_upgrades import (
     update_apps,
 )
 from caduceus.maintenance.disk_usage import DiskUsage, Entry, show_in_explorer
-from caduceus.maintenance.free_space import app_caches, app_versions, browser_caches
+from caduceus.maintenance.free_space import (
+    app_caches,
+    app_versions,
+    browser_caches,
+    developer_caches,
+    system_caches,
+    temp_and_logs,
+)
 from caduceus.maintenance.free_space.android_folders import (
     AndroidFolder,
     delete_android_folders,
@@ -44,6 +51,7 @@ from caduceus.maintenance.free_space.cleaner import (
     idle_locations,
     preview_locations,
 )
+from caduceus.maintenance.free_space.found_caches import structural_cache_locations
 from caduceus.maintenance.free_space.leftover_folders import (
     Leftover,
     delete_leftover_folders,
@@ -69,6 +77,11 @@ from caduceus.maintenance.free_space.personal_files import (
     personal_folders,
 )
 from caduceus.maintenance.free_space.run_all import run_all
+from caduceus.maintenance.free_space.unknown_folders import (
+    UnknownFolder,
+    find_unknown_folders,
+    recycle_unknown_folders,
+)
 from caduceus.maintenance.free_space.vscode_workspaces import (
     Workspace,
     delete_workspaces,
@@ -496,12 +509,16 @@ def _cache_menu(title: str, locations: Sequence[Location]) -> Menu:
 
 
 def cache_locations() -> tuple[Location, ...]:
-    """As caches dos navegadores e das aplicações, com as versões antigas que há agora."""
-    return (
+    """As caches dos navegadores e das aplicações, com as versões antigas e as caches sem nome na
+    lista que há agora."""
+    named = (
         *browser_caches.LOCATIONS,
         *app_caches.LOCATIONS,
         *app_versions.old_version_locations(),
     )
+    # O que as outras opções do menu já limpam não entra outra vez
+    others = (*developer_caches.LOCATIONS, *system_caches.LOCATIONS, *temp_and_logs.LOCATIONS)
+    return (*named, *structural_cache_locations((*named, *others)))
 
 
 def caches_menu() -> Menu:
@@ -596,33 +613,96 @@ def duplicate_files_menu() -> Menu:
     )
 
 
-def empty_folders_menu() -> Menu:
-    roots, app_data = empty_folder_roots(), app_data_roots()
-    found = (*find_empty_folders(roots), *find_empty_app_data_folders(app_data))
-    folders = {f"empty:{path}": path for path in found}
-    items = tuple(
-        MenuItem(
+def _app_folder(path: Path, roots: Sequence[Path]) -> str:
+    """A aplicação a que a pasta pertence: a pasta do primeiro nível onde está."""
+    root = next(root for root in roots if root in path.parents)
+    app = path.relative_to(root).parts[0]
+    return app if app.startswith(".") else f"{root.name}\\{app}"
+
+
+def _empty_item(key: str, label: str, paths: Sequence[Path]) -> MenuItem:
+    if len(paths) == 1:
+        return MenuItem(
             key,
-            label=_place(path),
+            label=label,
             description_key="cleanup.empty.item",
-            description_values={"path": str(path)},
-            cells=(0,),
+            description_values={"path": str(paths[0])},
+            cells=(0, "1"),
         )
-        for key, path in folders.items()
+    return MenuItem(
+        key,
+        label=label,
+        description_key="cleanup.empty.app_item",
+        description_values={"count": str(len(paths)), "days": str(APP_DATA_EMPTY_MIN_AGE_DAYS)},
+        cells=(0, str(len(paths))),
+        preview=preview_menu(lambda: [(path, 0) for path in paths]),
     )
+
+
+def empty_folders_menu() -> Menu:
+    """As pastas vazias: uma linha por pasta, e nas das aplicações uma linha por aplicação."""
+    roots, app_data = empty_folder_roots(), app_data_roots()
+    groups = {f"empty:{path}": (_place(path), [path]) for path in find_empty_folders(roots)}
+    for path in find_empty_app_data_folders(app_data):
+        app = _app_folder(path, app_data)
+        groups.setdefault(f"empty-app:{app}", (app, []))[1].append(path)
+    items = tuple(_empty_item(key, label, paths) for key, (label, paths) in groups.items())
     return Menu(
         "cleanup.empty.title",
         items or (MenuItem("cleanup.selection.none"),),
-        (("node_modules.column.size", 10),),
+        (("node_modules.column.size", 10), ("cleanup.empty.column.count", 8)),
         name_width=42,
         cells_are_estimates=False,
         batch=lambda marked: MenuItem(
             "cleanup.empty_folders",
             action=delete_empty_folders(
-                [folders[item.label_key] for item in marked], (*roots, *app_data)
+                [path for item in marked for path in groups[item.label_key][1]],
+                (*roots, *app_data),
             ),
             confirm_key="cleanup.selected.confirm",
         ),
+    )
+
+
+def _unknown_item(folder: UnknownFolder) -> MenuItem:
+    return MenuItem(
+        f"unknown:{folder.path}",
+        label=_place(folder.path),
+        description_key="cleanup.unknown.item",
+        description_values={"path": str(folder.path)},
+        cells=(folder.size, folder.last_used, f"cleanup.unknown.holds.{folder.holds or 'none'}"),
+        preview=preview_menu(
+            lambda: preview_locations(
+                (Location(str(folder.path), "cleanup.unknown_folders", min_age_hours=0),)
+            )
+        ),
+    )
+
+
+def _recycle_item(folders: Sequence[UnknownFolder]) -> MenuItem:
+    return MenuItem(
+        "cleanup.unknown_folders",
+        action=recycle_unknown_folders(folders),
+        confirm_key="cleanup.unknown.confirm",
+        description_values={"count": str(len(folders))},
+    )
+
+
+def unknown_folders_menu() -> Menu:
+    """As pastas sem programa instalado, para marcar o que vai para a reciclagem."""
+    folders = {f"unknown:{folder.path}": folder for folder in find_unknown_folders()}
+    items = tuple(_unknown_item(folder) for folder in folders.values())
+    return Menu(
+        "cleanup.unknown.title",
+        items or (MenuItem("cleanup.selection.none"),),
+        (
+            ("node_modules.column.size", 10),
+            ("node_modules.column.last_used", 11),
+            ("cleanup.unknown.column.holds", 10),
+        ),
+        name_width=36,
+        cells_are_estimates=False,
+        batch=lambda marked: _recycle_item([folders[item.label_key] for item in marked]),
     )
 
 

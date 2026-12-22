@@ -1,18 +1,25 @@
 """
-Esvaziar a reciclagem
+Reciclagem
 
-Apaga, em definitivo, o conteúdo da reciclagem de todas as unidades fixas (C:\\, D:\\, ...), uma
-a uma, e indica quantos elementos e que espaço libertou. Usa a API de reciclagem do Windows.
+Move uma pasta para a reciclagem, e esvazia a de todas as unidades fixas (C:\\, D:\\, ...), uma a
+uma, em definitivo, indicando quantos elementos e que espaço libertou. Usa a API do Windows.
 """
 
 import ctypes
+import os
 import string
 from ctypes import wintypes
+from pathlib import Path
 
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
 
 _DRIVE_FIXED = 3
 _NO_CONFIRMATION_NO_PROGRESS_NO_SOUND = 0x1 | 0x2 | 0x4
+_DELETE = 0x3
+# Sem janelas, com «anular» (vai para a reciclagem) e, se não couber nela, o Windows pergunta antes
+# de apagar em definitivo: FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI e
+# FOF_WANTNUKEWARNING
+_TO_RECYCLE_BIN = 0x4 | 0x10 | 0x40 | 0x400 | 0x4000
 
 
 class _BinInfo(ctypes.Structure):
@@ -23,7 +30,23 @@ class _BinInfo(ctypes.Structure):
     )
 
 
+class _FileOperation(ctypes.Structure):
+    _fields_ = (
+        ("window", wintypes.HWND),
+        ("function", wintypes.UINT),
+        ("source", ctypes.c_void_p),
+        ("target", ctypes.c_void_p),
+        ("flags", wintypes.WORD),
+        ("aborted", wintypes.BOOL),
+        ("name_mappings", ctypes.c_void_p),
+        ("progress_title", wintypes.LPCWSTR),
+    )
+
+
 _shell32 = ctypes.WinDLL("shell32")
+_file_operation = _shell32.SHFileOperationW
+_file_operation.argtypes = [ctypes.POINTER(_FileOperation)]
+_file_operation.restype = ctypes.c_int
 _query_bin = _shell32.SHQueryRecycleBinW
 _query_bin.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(_BinInfo)]
 _query_bin.restype = ctypes.HRESULT
@@ -49,6 +72,18 @@ def _query(drive: str) -> tuple[int, int]:
 
 def _empty(drive: str) -> None:
     _empty_bin(None, drive, _NO_CONFIRMATION_NO_PROGRESS_NO_SOUND)
+
+
+def move_to_recycle_bin(path: Path) -> bool:
+    """Se a pasta (ou o ficheiro) foi para a reciclagem."""
+    if not path.is_absolute():
+        return False
+    source = ctypes.create_unicode_buffer(f"{path}\0")  # a lista de caminhos acaba em dois nulos
+    operation = _FileOperation(
+        function=_DELETE, source=ctypes.addressof(source), flags=_TO_RECYCLE_BIN
+    )
+    failed = _file_operation(ctypes.byref(operation))
+    return not failed and not operation.aborted and not os.path.lexists(path)
 
 
 def estimate_recycle_bin() -> int:

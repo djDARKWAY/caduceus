@@ -9,7 +9,9 @@ runtimes do Codex, os binários do MongoDB, a cache do Android Studio, a cache d
 Visual Studio as caches dos IDE da JetBrains (que se reconstroem com uma nova indexação) e as
 versões antigas das extensões do VS Code. Apaga ainda a base de dados do IntelliSense do C/C++, a
 cache do DotSlash, os arquivos dos JDK descarregados pelo Gradle, os registos dos seus processos
-em segundo plano e as caches do SonarQube e do Expo. Poupa os ambientes virtuais do Poetry, que
+em segundo plano, as caches do SonarQube, do Expo, do SDK do Android, do Prisma, do Corepack, do
+Deno, do electron-builder, do TypeScript e do analisador do Dart, e os registos e temporários dos
+IDE da JetBrains e do Android Studio. Poupa os ambientes virtuais do Poetry, que
 vivem dentro da cache, e não mexe na do Dart enquanto houver ferramentas instaladas globalmente,
 que dependem dela. Os pacotes voltam a ser descarregados na próxima compilação ou instalação (sem
 rede, essa falha). Não mexe nos projetos, nos `node_modules` nem na pasta `.nuget\packages`. O que
@@ -110,6 +112,36 @@ LOCATIONS = (
         files_only=True,
     ),
     Location(r"%USERPROFILE%\.sonar\cache", "category.sonar_cache", processes=("java", "javaw")),
+    *(
+        Location(
+            rf"%LOCALAPPDATA%\JetBrains\*\{folder}",
+            "category.jetbrains_cache",
+            min_age_hours=LOG_MIN_AGE_HOURS,
+        )
+        for folder in ("log", "tmp")
+    ),
+    Location(
+        r"%LOCALAPPDATA%\Google\AndroidStudio*\log",
+        "category.android_studio_cache",
+        min_age_hours=LOG_MIN_AGE_HOURS,
+        processes=("studio64",),
+    ),
+    Location(r"%USERPROFILE%\.android\cache", "category.android_sdk_cache"),
+    Location(r"%USERPROFILE%\.cache\prisma", "category.prisma_cache"),
+    Location(r"%LOCALAPPDATA%\node\corepack\v1", "category.corepack_cache"),
+    Location(r"%LOCALAPPDATA%\deno", "category.deno_cache", processes=("deno",)),
+    Location(r"%LOCALAPPDATA%\electron-builder\Cache", "category.electron_cache"),
+    Location(r"%LOCALAPPDATA%\ms-playwright-go", "category.playwright_cache"),
+    Location(
+        r"%LOCALAPPDATA%\Microsoft\TypeScript",
+        "category.typescript_cache",
+        processes=("Code", "Code - Insiders", "Cursor"),
+    ),
+    Location(
+        r"%LOCALAPPDATA%\.dartServer",
+        "category.dart_analysis_cache",
+        processes=("dart", "dartaotruntime"),
+    ),
     *(
         Location(rf"%USERPROFILE%\.expo\{folder}", "category.expo_cache")
         for folder in (

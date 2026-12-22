@@ -22,8 +22,8 @@ def installed(
     *,
     executables: tuple[str, ...] = (),
 ) -> None:
-    signals = leftovers._Installed(names, executables)
-    monkeypatch.setattr(leftovers, "_installed", lambda: signals)
+    signals = leftovers.Installed(names, executables)
+    monkeypatch.setattr(leftovers, "installed_software", lambda: signals)
 
 
 def found_names() -> set[str]:
@@ -45,7 +45,7 @@ def test_only_known_vendors_without_anything_installed_are_listed(
 def test_nothing_is_listed_when_windows_cannot_be_checked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(leftovers, "_installed", lambda: None)
+    monkeypatch.setattr(leftovers, "installed_software", lambda: None)
 
     assert found_names() == set()
 

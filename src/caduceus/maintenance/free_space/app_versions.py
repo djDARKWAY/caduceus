@@ -11,27 +11,13 @@ import os
 import re
 from pathlib import Path
 
-from caduceus.maintenance.free_space.cleaner import Location
+from caduceus.maintenance.free_space.cleaner import Location, subfolders
 
 _CATEGORY = "category.app_old_versions"
 _SQUIRREL_VERSION = re.compile(r"app-(\d+(?:\.\d+)*)", re.IGNORECASE)
 _SQUIRREL_TOOLS = ("update.exe", "squirrel.exe")
 _UBISOFT_PATCHES = r"%PROGRAMDATA%\Ubisoft\Ubisoft Game Launcher\patch"
 _UBISOFT_PROCESSES = ("upc", "UbisoftConnect", "UplayWebCore")
-
-
-def _subfolders(folder: Path) -> list[Path]:
-    if not folder.is_absolute():
-        return []  # uma variável em falta não pode apontar a procura para a pasta atual
-    try:
-        with os.scandir(folder) as listing:
-            return [
-                Path(entry.path)
-                for entry in listing
-                if entry.is_dir(follow_symlinks=False) and not entry.is_junction()
-            ]
-    except OSError:
-        return []
 
 
 def _old_version(folder: Path, processes: tuple[str, ...], needs_admin: bool = False) -> Location:
@@ -50,7 +36,7 @@ def _squirrel(app: Path) -> list[Location]:
         return []
     versions = sorted(
         (tuple(int(part) for part in match[1].split(".")), folder)
-        for folder in _subfolders(app)
+        for folder in subfolders(app)
         if (match := _SQUIRREL_VERSION.fullmatch(folder.name))
     )
     if len(versions) < 2:
@@ -65,7 +51,7 @@ def _squirrel(app: Path) -> list[Location]:
 
 
 def _ubisoft() -> list[Location]:
-    patches = _subfolders(Path(os.path.expandvars(_UBISOFT_PATCHES)))
+    patches = subfolders(Path(os.path.expandvars(_UBISOFT_PATCHES)))
     numbered = sorted(
         (folder for folder in patches if folder.name.isdecimal()),
         key=lambda folder: int(folder.name),
@@ -75,5 +61,5 @@ def _ubisoft() -> list[Location]:
 
 def old_version_locations() -> tuple[Location, ...]:
     """Um local por cada versão antiga que há agora."""
-    apps = _subfolders(Path(os.path.expandvars("%LOCALAPPDATA%")))
+    apps = subfolders(Path(os.path.expandvars("%LOCALAPPDATA%")))
     return (*(location for app in apps for location in _squirrel(app)), *_ubisoft())

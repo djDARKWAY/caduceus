@@ -43,6 +43,14 @@ LOCATIONS = (
     Location(r"%LOCALAPPDATA%\NVIDIA\GLCache", "category.nvidia_shader_cache"),
     Location(r"%LOCALAPPDATA%\AMD\DxCache", "category.amd_shader_cache"),
     Location(r"%LOCALAPPDATA%\AMD\GLCache", "category.amd_shader_cache"),
+    *(
+        Location(rf"%LOCALAPPDATA%\AMD\{folder}", "category.amd_shader_cache")
+        for folder in ("DxcCache", "OglCache", "VkCache")
+    ),
+    Location(r"%LOCALAPPDATA%\NVIDIA\OptixCache", "category.nvidia_shader_cache"),
+    Location(r"%APPDATA%\NVIDIA\ComputeCache", "category.nvidia_shader_cache"),
+    Location(r"%USERPROFILE%\AppData\LocalLow\Intel\ShaderCache", "category.intel_shader_cache"),
+    Location(r"%USERPROFILE%\AppData\LocalLow\Sun\Java\Deployment\cache", "category.java_cache"),
     Location(
         _PACKAGES + r"\Microsoft.WindowsStore_8wekyb3d8bbwe\LocalCache", "category.store_cache"
     ),

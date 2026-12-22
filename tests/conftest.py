@@ -14,6 +14,24 @@ from caduceus.maintenance.free_space import durations
 
 
 @pytest.fixture(autouse=True)
+def _keep_the_real_user_folders_untouched(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As limpezas resolvem os locais por estas variáveis: nenhum teste pode chegar aos ficheiros
+    reais de quem o corre. Cada teste que precise delas define as suas."""
+    profile = tmp_path_factory.mktemp("profile")
+    for variable, folder in (
+        ("USERPROFILE", profile),
+        ("APPDATA", profile / "AppData" / "Roaming"),
+        ("LOCALAPPDATA", profile / "AppData" / "Local"),
+        ("PROGRAMDATA", profile / "ProgramData"),
+        ("ProgramFiles", profile / "Program Files"),
+        ("ProgramFiles(x86)", profile / "Program Files (x86)"),
+    ):
+        monkeypatch.setenv(variable, str(folder))
+
+
+@pytest.fixture(autouse=True)
 def _keep_the_real_log_and_durations_untouched(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
