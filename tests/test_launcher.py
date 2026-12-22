@@ -113,7 +113,7 @@ def prepare_project(
     uv = folder / "fake-uv.cmd"
     uv.write_text(
         "@echo off\n"
-        "echo Simulated uv sync 1>&2\n"
+        "echo Simulated uv %* 1>&2\n"
         "if defined CADUCEUS_GITHUB_TOKEN exit /b 10\n"
         "if exist .venv exit /b 0\n"
         'if "%CADUCEUS_TEST_FAIL%"=="1" (\n'
@@ -167,6 +167,8 @@ def test_launcher_compares_stable_versions_and_logs_the_preparation(
     assert result.returncode == 0, result.stdout + result.stderr
     assert ("Nova versao disponivel" in log) is newer
     assert "Simulated uv sync" in log
+    # Só se instalam as versões do lockfile, que a CI testou
+    assert "--locked" in log and "--upgrade" not in log
     assert "Ambiente preparado" in log
     assert "simulated-read-only-token" not in log
 

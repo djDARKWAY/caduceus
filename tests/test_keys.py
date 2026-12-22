@@ -48,7 +48,7 @@ def test_unknown_keys_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     assert press(monkeypatch, "\xe0", "K") is Key.OTHER
 
 
-@pytest.mark.parametrize("letter", ["c", "i", "s", "u"])
+@pytest.mark.parametrize("letter", ["c", "d", "e", "i", "r", "s", "u"])
 def test_the_shortcut_letters_work_in_lower_and_upper_case(
     monkeypatch: pytest.MonkeyPatch, letter: str
 ) -> None:

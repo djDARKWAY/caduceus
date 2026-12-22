@@ -5,7 +5,7 @@ O Caduceus é uma ferramenta de diagnóstico e manutenção para Windows com uma
 ## Requisitos
 
 - Windows 10 ou 11.
-- Ligação à Internet para a primeira instalação e para receber atualizações das dependências.
+- Ligação à Internet para a primeira instalação.
 - Uma pasta onde tenhas permissões de escrita para criar o ambiente Python do projeto.
 
 O Caduceus utiliza Python 3.12 ou superior. O `uv` gere o Python e as bibliotecas do projeto, incluindo a instalação de uma versão de Python compatível quando necessário.
@@ -41,11 +41,11 @@ Em cada arranque, o script prepara automaticamente o ambiente.
 2. Consulta a última release estável do Caduceus no GitHub.
 3. Procura o `uv` instalado. Se estiver em falta e houver Internet, utiliza o instalador oficial para o colocar na pasta `.uv/` do projeto.
 4. Cria o ambiente virtual `.venv/` e obtém uma versão compatível de Python, quando necessário.
-5. Verifica as versões disponíveis das bibliotecas, atualiza o `uv.lock` de acordo com as restrições de `pyproject.toml` e instala ou atualiza as dependências necessárias.
+5. Instala as bibliotecas em falta, exatamente nas versões registadas no `uv.lock`.
 6. Confirma que as bibliotecas do programa podem ser importadas e recupera o ambiente virtual se estiver danificado.
 7. Abre o menu. Se existir uma versão mais recente do Caduceus, apresenta um aviso com acesso à página de releases.
 
-As bibliotecas são instaladas no ambiente virtual do projeto. Podes fechar e voltar a abrir o Caduceus utilizando sempre o mesmo ficheiro. A primeira instalação pode demorar alguns minutos, dependendo da ligação.
+As bibliotecas são instaladas no ambiente virtual do projeto. O arranque nunca procura versões mais recentes nem altera o `uv.lock`: a aplicação corre como administrador, por isso só usa as versões que a integração contínua testou. As atualizações das bibliotecas chegam com uma nova versão do Caduceus. Podes fechar e voltar a abrir o Caduceus utilizando sempre o mesmo ficheiro. A primeira instalação pode demorar alguns minutos, dependendo da ligação.
 
 O parâmetro `-PrepareOnly` prepara o ambiente sem abrir a aplicação nem pedir elevação de privilégios.
 
@@ -55,11 +55,11 @@ O parâmetro `-PrepareOnly` prepara o ambiente sem abrir a aplicação nem pedir
 
 ### Funcionamento sem Internet
 
-Se o PyPI estiver inacessível, o script suspende as atualizações e os downloads. O `uv` utiliza o lockfile, as bibliotecas já instaladas e a cache local em modo offline. Se o `uv` estiver indisponível mas o ambiente virtual já existir, o script verifica se a aplicação consegue importar as suas bibliotecas e utiliza esse ambiente.
+Se o PyPI estiver inacessível, o script suspende os downloads. O `uv` utiliza o lockfile, as bibliotecas já instaladas e a cache local em modo offline. Se o `uv` estiver indisponível mas o ambiente virtual já existir, o script verifica se a aplicação consegue importar as suas bibliotecas e utiliza esse ambiente.
 
 Se o ambiente estiver incompleto e a cache local for insuficiente, o script apresenta uma mensagem de erro e termina. Liga-te à Internet e volta a executar `start.cmd`.
 
-Caso a ligação falhe durante uma atualização, o script tenta recuperar usando os recursos locais.
+Caso a ligação falhe durante a instalação, o script tenta recuperar usando os recursos locais.
 
 ### Atualizações do Caduceus
 
@@ -130,12 +130,38 @@ Ambos os comandos acionam a preparação automática quando executados a partir 
 ## Utilização
 
 - **Análise do PC** — apresenta os valores, limites de referência e estados das verificações, ordenados por gravidade. Permite uma análise individual por área, rápida ou total. Nos relatórios extensos, utiliza as setas para percorrer todas as linhas.
-- **Manutenção manual** — disponibiliza ações de limpeza, gestão de aplicações e programas de arranque, desempenho e manutenção do sistema.
-- **Definições** — permite consultar e gerir as preferências da aplicação e o registo das ações.
+- **Manutenção manual** — disponibiliza ações de limpeza, gestão de aplicações e programas de arranque, desempenho e reparação do Windows e da rede.
+- **Definições** — permite consultar e gerir as preferências da aplicação, os relatórios da análise e o registo das ações.
 
 Utiliza as setas do teclado para navegar e Enter para selecionar uma opção. Algumas operações de manutenção exigem privilégios de administrador. A aplicação disponibiliza uma opção para reabrir com esses privilégios e apresenta o pedido de confirmação do Windows.
 
 Durante um carregamento, uma estimativa, uma análise ou a medição dos discos, `Backspace` cancela e regressa ao menu. As limpezas e as restantes ações que alteram o PC não se cancelam, para não ficarem a meio.
+
+### Relatórios e comparação
+
+O Caduceus guarda o último relatório de cada análise em `%LOCALAPPDATA%\Caduceus\last-analyses.json` e compara-o com o seguinte. A análise rápida, a total e a de cada área comparam-se cada uma com a sua anterior. Num relatório da análise:
+
+| Tecla | Ação                                                                            |
+| ----- | ------------------------------------------------------------------------------- |
+| `D`   | Mostra o que mudou desde a análise anterior, com o valor de antes e o de agora. |
+| `E`   | Guarda o relatório numa página HTML e mostra-a no Explorador de Ficheiros.      |
+| `X`   | Abre os avisos, para ignorar ou repor cada um.                                  |
+
+A comparação inclui os programas de arranque que apareceram ou saíram. Os valores que variam a cada momento, como a memória em uso ou o tempo de resposta da rede, só contam quando mudam de estado. O que não se conseguiu ler, ou só se lê como administrador, não conta como mudança.
+
+Em **Settings → Analysis reports** podes guardar automaticamente um relatório de cada análise e abrir a pasta `%LOCALAPPDATA%\Caduceus\reports`. Os relatórios ficam só no PC e o Caduceus nunca os apaga. Descrevem o hardware e os programas, por isso revê-os antes de os partilhar.
+
+### Análise da rede
+
+Mostra a ligação em uso, o sinal do Wi-Fi, o tempo de resposta e as perdas até ao router e à Internet, e o tempo de cada servidor DNS. Para medir, envia alguns `ping` ao router e a `1.1.1.1` (Cloudflare) e pergunta aos servidores DNS configurados por `www.msftconnecttest.com`, o nome que o próprio Windows usa para testar a ligação. Os endereços e os limites estão no `config.py`.
+
+### Reparação
+
+Em **Manual Maintenance → Repair**:
+
+- **Repair Windows files** corre `DISM /RestoreHealth` e depois `sfc /scannow`, e diz se havia ficheiros danificados e se ficaram reparados. Pode demorar 30 minutos ou mais, não se cancela a meio e exige administrador.
+- **Clear the DNS cache** esvazia a cache de DNS do Windows.
+- **Reset the network** repõe o Winsock e o TCP/IP. Apaga os endereços IP e os DNS definidos à mão, pode obrigar a configurar de novo VPN e proxies, e só fica completa depois de reiniciar. Exige administrador e o modo seguro desligado.
 
 ### Limpeza do disco
 
@@ -196,7 +222,7 @@ npm ci
 npm run format:check
 ```
 
-O `pyproject.toml` declara as dependências Python. O `uv.lock` regista as versões resolvidas para que outros ambientes possam reproduzir a instalação. O arranque automático procura versões mais recentes compatíveis, pelo que pode alterar o ficheiro `uv.lock` local. Para instalar as versões fixadas no repositório, utiliza `uv sync --locked`. Consulta [Locking and syncing](https://docs.astral.sh/uv/concepts/projects/sync/) para mais detalhes sobre este comportamento.
+O `pyproject.toml` declara as dependências Python. O `uv.lock` regista as versões resolvidas para que outros ambientes possam reproduzir a instalação. O arranque automático utiliza `uv sync --locked`, que instala essas versões e falha se o `uv.lock` não corresponder ao `pyproject.toml`. Para atualizar as bibliotecas, corre `uv lock --upgrade`, repete as verificações e guarda o `uv.lock` no repositório. Consulta [Locking and syncing](https://docs.astral.sh/uv/concepts/projects/sync/) para mais detalhes sobre este comportamento.
 
 ### Integração contínua
 

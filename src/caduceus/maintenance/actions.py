@@ -40,7 +40,7 @@ class Outcome:
     quit_after: bool = False  # a ação pede que o Caduceus feche (por exemplo, ao reabrir)
     notice: str | None = None  # a chave de um aviso a mostrar em vez do resultado
     freed_key: str = "result.freed"
-    analysis: Analysis | None = None  # o relatório de uma área da Análise do PC, em vez das linhas
+    analysis: Analysis | None = None  # o relatório de uma análise ou reparação, em vez das linhas
     durations: tuple[tuple[str, float], ...] = ()  # segundos de cada etapa concluída, pelo nome
 
     @property

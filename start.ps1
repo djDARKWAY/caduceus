@@ -217,14 +217,15 @@ function Find-CaduceusUpdate([string]$Token) {
 }
 
 function Sync-Environment([string]$Uv, [bool]$Online) {
+    # So as versoes do lockfile, que a CI testou: a aplicacao corre como administrador
     if ($Online) {
-        Write-Startup '[Caduceus] A instalar dependencias em falta e procurar atualizacoes...'
-        if ((Invoke-LoggedCommand $Uv @('sync', '--project', $PSScriptRoot, '--upgrade', '--inexact')) -eq 0) {
+        Write-Startup '[Caduceus] A instalar as dependencias em falta, nas versoes do uv.lock...'
+        if ((Invoke-LoggedCommand $Uv @('sync', '--project', $PSScriptRoot, '--locked', '--inexact')) -eq 0) {
             return $true
         }
         Write-Startup 'A preparacao online falhou. A tentar usar as dependencias locais.' -Warning
     }
-    Write-Startup 'Modo offline: as atualizacoes e os downloads foram suspensos.' -Warning
+    Write-Startup 'Modo offline: os downloads foram suspensos.' -Warning
     return (Invoke-LoggedCommand $Uv @('sync', '--project', $PSScriptRoot, '--offline', '--locked', '--inexact')) -eq 0
 }
 

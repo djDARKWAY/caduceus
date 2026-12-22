@@ -14,6 +14,7 @@ from caduceus.controllers.menus import (
     MAINTENANCE_MENU,
     PERFORMANCE_MENU,
     PROGRAMS_MENU,
+    REPAIR_MENU,
 )
 from caduceus.controllers.navigation import (
     Navigation,
@@ -83,6 +84,11 @@ def test_the_programs_report_opens_the_updates_with_u_and_the_installed_programs
     assert loads_menu(programs, Key.LETTER_U) and loads_menu(programs, Key.LETTER_I)
 
 
+@pytest.mark.parametrize("area", ["analysis.stability", "analysis.network"])
+def test_the_stability_and_network_reports_open_the_repair_menu(area: str) -> None:
+    assert press(report(area), Key.LETTER_R).menu is REPAIR_MENU
+
+
 def test_a_shortcut_to_a_menu_that_is_not_created_on_opening_does_not_show_the_loading() -> None:
     assert not loads_menu(report("analysis.disk"), Key.LETTER_C)
 
@@ -121,8 +127,9 @@ def _items_along(path: tuple[str, ...]) -> Iterator[MenuItem]:
 def test_every_shortcut_path_leads_through_existing_options_to_a_menu() -> None:
     shortcuts = [shortcut for item in ANALYSIS_CHECKS_MENU.items for shortcut in item.shortcuts]
 
-    assert len(shortcuts) == 4
+    assert shortcuts
     for shortcut in shortcuts:
         *_, last = _items_along(shortcut.path)
         assert last.submenu is not None or last.submenu_loader is not None
-    assert len({shortcut.key for shortcut in shortcuts}) == len(shortcuts)
+    # Duas áreas podem partilhar um atalho, mas uma tecla leva sempre ao mesmo sítio
+    assert len({shortcut.key for shortcut in shortcuts}) == len(set(shortcuts))

@@ -44,6 +44,10 @@ def _record_outcome(outcome: Outcome) -> None:
         record(f"  failed  {place}")
     for place in outcome.admin_required:
         record(f"  needs administrator  {place}")
+    if outcome.analysis is not None:  # as reparações dizem o que resultou, não o que apagaram
+        for finding in outcome.analysis.findings:
+            record(f"  {finding.label_key}: {finding.result_key}")
+        return
     record(f"  done: {outcome.items} items, {outcome.bytes_freed / _BYTES_PER_MB:.1f} MB freed")
 
 

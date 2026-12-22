@@ -5,7 +5,7 @@ Só desenho: o cabeçalho, o menu atual, o aviso e a linha de teclas de controlo
 """
 
 import shutil
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 
 from rich import box
@@ -28,6 +28,7 @@ from caduceus.analysis.findings import (
     warnings_of,
     with_ignored,
 )
+from caduceus.analysis.history import Comparison
 from caduceus.config import (
     CLEANUP_MIN_AGE_HOURS,
     CONFIRM_WIDTH,
@@ -47,6 +48,7 @@ from caduceus.controllers.menu_model import (
     AdminNeed,
     MenuItem,
     Percent,
+    is_analysis,
     item_label,
     menu_title,
 )
@@ -650,7 +652,7 @@ def _render_outcome(texts: Texts, title: str, outcome: Outcome) -> RenderableTyp
     return Padding(Group(Text(title, style=f"bold {ACCENT}"), body), _BODY_PADDING)
 
 
-def _analysis_text(texts: Texts, key: str, values: Mapping[str, int | str]) -> str:
+def analysis_text(texts: Texts, key: str, values: Mapping[str, int | str]) -> str:
     """O texto com os valores da verificação; um número é um tamanho, mostrado na maior unidade."""
     shown = {name: format_size(v) if isinstance(v, int) else v for name, v in values.items()}
     return texts[key].format(**shown)
@@ -674,17 +676,17 @@ def _findings_table(
     table.add_column(texts["analysis.column.state"], no_wrap=True)
     previous_area = None
     for area, finding in rows:
-        label = Text(_analysis_text(texts, finding.label_key, finding.values))
+        label = Text(analysis_text(texts, finding.label_key, finding.values))
         if finding.child:
             label = Text(f"{CHILD_MARK} ", style=DETAIL_STYLE) + label
         if finding.needs_admin:
             label.append(f" {texts['admin.tag']}", style=WARNING)
-        result = _analysis_text(texts, finding.result_key, finding.values)
+        result = analysis_text(texts, finding.result_key, finding.values)
         if finding.summary_check_key is not None:
-            check = _analysis_text(texts, finding.summary_check_key, finding.values)
+            check = analysis_text(texts, finding.summary_check_key, finding.values)
             result = f"{check} · {result}"
         reference = (
-            _analysis_text(texts, finding.reference_key, finding.values)
+            analysis_text(texts, finding.reference_key, finding.values)
             if finding.reference_key is not None
             else NOT_COUNTED
         )
@@ -699,33 +701,87 @@ def _findings_table(
     return table
 
 
+def _changes_summary(texts: Texts, comparison: Comparison) -> str:
+    return texts["analysis.changes.summary"].format(
+        count=len(comparison.changes), date=f"{comparison.since:%Y-%m-%d %H:%M}"
+    )
+
+
 def _render_analysis(
-    texts: Texts, title: str, analysis: Analysis, position: int
+    texts: Texts, title: str, analysis: Analysis, position: int, comparison: Comparison | None
 ) -> tuple[RenderableType, bool]:
     """O relatório ocupa toda a largura, com os valores, referências e estados na tabela."""
     heading = Text(title, style=f"bold {ACCENT}")
     if any(f.status is not None for f in analysis.findings):
         heading.append("  ")
         heading.append_text(_status_text(texts, analysis.status))
+    if comparison is not None:
+        heading.append(f"  {_changes_summary(texts, comparison)}", style="dim")
     rows = report_rows(analysis)
-    position = min(position, max(0, len(rows) - 1))
+    return _render_scrolling(
+        heading,
+        len(rows),
+        position,
+        lambda start, end: _findings_table(texts, rows[start:end], analysis.detailed),
+    )
+
+
+def _changes_table(texts: Texts, comparison: Comparison, start: int, end: int) -> Table:
+    table = Table(box=box.SIMPLE_HEAD, header_style=f"bold {ACCENT}", pad_edge=False, expand=True)
+    for name, ratio in (("area", 2), ("check", 3), ("before", 4), ("after", 4)):
+        table.add_column(texts[f"analysis.column.{name}"], overflow="fold", ratio=ratio)
+    table.add_column(texts["analysis.column.state"], no_wrap=True)
+    for change in comparison.changes[start:end]:
+        table.add_row(
+            Text(change.area),
+            Text(change.check),
+            Text(change.before or NOT_COUNTED),
+            Text(change.after or NOT_COUNTED),
+            _status_text(texts, Status(change.status) if change.status else None),
+        )
+    return table
+
+
+def _render_changes(
+    texts: Texts, title: str, comparison: Comparison, position: int
+) -> tuple[RenderableType, bool]:
+    """O que mudou desde a análise anterior, com o valor de antes e o de agora."""
+    heading = Text(title, style=f"bold {ACCENT}")
+    heading.append(f"  {_changes_summary(texts, comparison)}", style="dim")
+    if not comparison.changes:
+        nothing = Text(texts["analysis.changes.none"])
+        return Padding(Group(heading, Text(""), nothing), _BODY_PADDING), False
+    return _render_scrolling(
+        heading,
+        len(comparison.changes),
+        position,
+        lambda start, end: _changes_table(texts, comparison, start, end),
+    )
+
+
+def _render_scrolling(
+    heading: Text, total: int, position: int, table: Callable[[int, int], Table]
+) -> tuple[RenderableType, bool]:
+    """As linhas que cabem no ecrã a partir de `position`, e se há mais; `table` desenha as linhas
+    de uma posição até outra."""
+    position = min(position, max(0, total - 1))
     terminal = shutil.get_terminal_size((WINDOW_COLUMNS, WINDOW_LINES))
     height = max(3, terminal.lines - _HEADER_LINES - _BODY_PADDING[0] - 1 - 1 - _BOTTOM_MARGIN)
     width = max(1, terminal.columns - _BODY_PADDING[1] - _BODY_PADDING[3])
     measuring = Console(width=width)
     capacity = max(1, height - 2)
-    if position and len(rows) <= capacity:
-        entire = _findings_table(texts, rows, analysis.detailed)
+    if position and total <= capacity:
+        entire = table(0, total)
         if len(measuring.render_lines(entire, pad=False)) <= height:
             position = 0
-    count = min(capacity, len(rows) - position)
-    body = _findings_table(texts, rows[position : position + count], analysis.detailed)
+    count = min(capacity, total - position)
+    body = table(position, position + count)
     while count > 1 and len(measuring.render_lines(body, pad=False)) > height:
         count -= 1
-        body = _findings_table(texts, rows[position : position + count], analysis.detailed)
-    scrollable = position > 0 or position + count < len(rows)
+        body = table(position, position + count)
+    scrollable = position > 0 or position + count < total
     if scrollable:
-        heading.append(f"  {position + 1}–{position + count}/{len(rows)}", style="dim")
+        heading.append(f"  {position + 1}–{position + count}/{total}", style="dim")
     return Padding(Group(heading, body), _BODY_PADDING), scrollable
 
 
@@ -876,18 +932,29 @@ def render_screen(texts: Texts, navigation: Navigation) -> RenderableType:
     if outcome is not None:
         title = item_label(texts, navigation.chosen)
         scrollable = False
+        if navigation.showing_changes and navigation.comparison is not None:
+            body, scrollable = _render_changes(
+                texts, title, navigation.comparison, navigation.analysis_position
+            )
+            scroll = (("↑↓", "hint.scroll"),) if scrollable else ()
+            return _frame(texts, navigation, body, (*OUTCOME_HINTS, *scroll))
         if outcome.analysis is not None:
             body, scrollable = _render_analysis(
                 texts,
                 title,
                 with_ignored(outcome.analysis, navigation.ignored),
                 navigation.analysis_position,
+                navigation.comparison,
             )
         else:
             body = _render_outcome(texts, title, outcome)
         shortcuts = tuple((s.key_label, s.label_key) for s in navigation.item.shortcuts)
-        if outcome.analysis is not None and warnings_of(outcome.analysis):
-            shortcuts += (("X", "hint.ignore"),)
+        if outcome.analysis is not None and is_analysis(navigation.item):
+            if warnings_of(outcome.analysis):
+                shortcuts += (("X", "hint.ignore"),)
+            if navigation.comparison is not None:
+                shortcuts += (("D", "hint.changes"),)
+            shortcuts += (("E", "hint.export"),)
         if scrollable:
             shortcuts = (("↑↓", "hint.scroll"), *shortcuts)
         return _frame(texts, navigation, body, (*OUTCOME_HINTS, *shortcuts))

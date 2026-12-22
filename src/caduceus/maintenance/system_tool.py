@@ -1,11 +1,12 @@
 """
 Ferramentas do sistema
 
-Corre uma ferramenta de linha de comandos ou gráfica do Windows (`dism`, `vssadmin`, `powercfg`,
-`cleanmgr`) sem janela congelada: enquanto ela corre, anuncia o passo em curso, com a percentagem
-que a ferramenta escreve (se escrever alguma) ou como trabalho em curso (se não). A ferramenta corre
-num grupo de processos próprio, por isso o Ctrl+C não lhe chega e não a interrompe a meio. Mede
-também o espaço livre no disco do sistema, que é como estas ações dizem quanto libertaram.
+Corre uma ferramenta de linha de comandos ou gráfica do Windows (`dism`, `sfc`, `vssadmin`,
+`powercfg`, `cleanmgr`) sem janela congelada: enquanto ela corre, anuncia o passo em curso, com a
+percentagem que a ferramenta escreve (se escrever alguma) ou como trabalho em curso (se não). A
+ferramenta corre num grupo de processos próprio, por isso o Ctrl+C não lhe chega e não a interrompe
+a meio. Mede também o espaço livre no disco do sistema, que é como estas ações dizem quanto
+libertaram.
 """
 
 import os
@@ -47,7 +48,8 @@ def _report_percentages(
 ) -> None:
     tail = b""
     while chunk := output.read(_READ_SIZE):
-        data = tail + chunk
+        # O SFC escreve em UTF-16: sem os bytes a zero, os algarismos leem-se como nas outras
+        data = tail + chunk.replace(b"\0", b"")
         if b"%" in chunk:
             percent = parse_percent(data)
             if percent is not None:

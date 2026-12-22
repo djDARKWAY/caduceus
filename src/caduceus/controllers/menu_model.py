@@ -113,5 +113,10 @@ def item_label(texts: Mapping[str, str], item: MenuItem) -> str:
     return item.label if item.label is not None else texts.get(item.label_key, item.label_key)
 
 
+def is_analysis(item: MenuItem) -> bool:
+    """Se a opção é da Análise do PC: só lê, e o relatório tem avisos, comparação e exportação."""
+    return item.label_key.startswith("analysis.")
+
+
 def menu_title(texts: Mapping[str, str], menu: Menu) -> str:
     return menu.title if menu.title is not None else texts[menu.title_key]

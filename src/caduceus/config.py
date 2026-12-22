@@ -36,8 +36,10 @@ WINDOW_LINES   = 34         # altura fixa da janela da consola, em linhas
 SETTINGS_FOLDER = "Caduceus"       # pasta, dentro de %LOCALAPPDATA%, onde ficam as definições
 SETTINGS_FILE   = "settings.json"  # ficheiro das definições guardadas
 LOGS_FOLDER     = "logs"           # pasta, ao lado das definições, do registo de ações
+REPORTS_FOLDER  = "reports"        # pasta, ao lado das definições, dos relatórios da análise
 DURATIONS_FILE  = "durations.json" # ficheiro com o tempo que as limpezas demoraram
 IGNORED_WARNINGS_FILE = "ignored-warnings.json"  # ficheiro com os avisos da análise ignorados
+LAST_ANALYSES_FILE    = "last-analyses.json"     # ficheiro com o último relatório de cada análise
 
 # ==============================================================================
 # 5. CLEANUP
@@ -84,6 +86,18 @@ STABILITY_FAILURES_ATTENTION = 1     # a partir de tantos encerramentos ou ecrã
 STABILITY_FAILURES_PROBLEM   = 3     # a partir de tantos, é um problema
 APP_CRASH_ATTENTION          = 5     # a partir de tantas falhas de programas, pede atenção
 WINDOWS_SUPPORT_WARNING_DAYS = 90    # faltando tantos dias para o fim do suporte, pede atenção
+PING_HOST                    = "1.1.1.1"  # endereço a que se mede a resposta da Internet
+PING_COUNT                   = 10    # pedidos com que se mede cada resposta
+DNS_TEST_NAME                = "www.msftconnecttest.com"  # nome com que se medem os servidores DNS
+ROUTER_LATENCY_ATTENTION_MS  = 30    # a partir deste tempo de resposta do router, pede atenção
+ROUTER_LATENCY_PROBLEM_MS    = 100   # a partir deste, é um problema
+NETWORK_LATENCY_ATTENTION_MS = 100   # a partir deste tempo de resposta da Internet, pede atenção
+NETWORK_LATENCY_PROBLEM_MS   = 300   # a partir deste, é um problema
+NETWORK_LOSS_ATTENTION_PERCENT = 10  # a partir destas perdas, a ligação pede atenção
+NETWORK_LOSS_PROBLEM_PERCENT = 30    # a partir destas, são um problema
+WIFI_SIGNAL_ATTENTION_PERCENT = 60   # abaixo deste sinal do Wi-Fi, pede atenção
+WIFI_SIGNAL_PROBLEM_PERCENT  = 35    # abaixo deste, o sinal é um problema
+DNS_ATTENTION_MS             = 150   # a partir deste tempo, um servidor DNS pede atenção
 # Fim das atualizações do Windows 10 e 11 Home e Pro, por versão (ano-mês-dia). A Microsoft publica
 # estas datas em learn.microsoft.com/lifecycle e as versões novas só entram aqui à mão
 WINDOWS_SUPPORT_END_DATES = {

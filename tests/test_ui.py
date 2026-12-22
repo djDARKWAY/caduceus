@@ -293,7 +293,7 @@ def test_an_area_report_shows_its_state_and_reference_without_side_notes() -> No
     assert "Health of SSD" in text and "Healthy" in text
     assert "Reference" in text and "<20%" in text and "<10%" in text
     assert "What you can do:" not in text and "Why:" not in text
-    assert lines[-2].strip() == "ENTER Back   C Disk cleanup   X Ignore warnings"
+    assert lines[-2].strip() == "ENTER Back   C Cleanup   X Ignore   E Save"
     assert len(lines) == WINDOW_LINES
 
 
@@ -311,6 +311,7 @@ def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_a
         "analysis.security",
         "analysis.stability",
         "analysis.devices",
+        "analysis.network",
         "analysis.system",
         "analysis.hardware",
     ]
@@ -403,8 +404,8 @@ def test_an_area_with_shortcuts_shows_their_keys_in_the_controls_and_the_others_
         )
         return screen_lines(complete(navigation, report))[-2].strip()
 
-    assert controls(programs) == "ENTER Back   U Updates   I Installed programs"
-    assert controls(memory) == "ENTER Back"
+    assert controls(programs) == "ENTER Back   U Updates   I Programs   E Save"
+    assert controls(memory) == "ENTER Back   E Save"
 
 
 @pytest.mark.parametrize(

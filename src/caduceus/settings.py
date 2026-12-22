@@ -17,6 +17,7 @@ from caduceus.config import SETTINGS_FILE, SETTINGS_FOLDER
 @dataclass(frozen=True)
 class Settings:
     safe_mode: bool = True
+    auto_reports: bool = False  # guardar um relatório HTML de cada análise
 
     def with_value(self, name: str, value: bool) -> "Settings":
         return replace(self, **{name: value})

@@ -63,6 +63,8 @@ class Analysis:
     suggestion_keys: tuple[str, ...] = ()
     # Nos relatórios que resumem várias áreas, o relatório de cada uma, pela chave do nome
     areas: tuple[tuple[str, "Analysis"], ...] = ()
+    # O que o relatório só conta e não mostra (cada programa de arranque), para dizer o que mudou
+    tracked: tuple[Finding, ...] = ()
     detailed: bool = False
 
     @property

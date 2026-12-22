@@ -9,7 +9,8 @@ o ENTER faz alguma coisa (volta ao menu); com um pedido de confirmação, só o 
 BACKSPACE (cancela); com um aviso, só o BACKSPACE (volta). Depois de uma ação que muda a lista
 (desinstalar um programa), a lista volta a criar-se quando o utilizador sai do resultado ou do
 aviso, mesmo que a ação esteja no submenu de uma linha da tabela (volta-se então à tabela, que
-mantém a ordenação de antes de se entrar na linha). Nas tabelas, as teclas 1 a N (as colunas)
+mantém a ordenação de antes de se entrar na linha). Num relatório da análise, o D mostra o que mudou
+desde o anterior e o E pede à aplicação que o guarde. Nas tabelas, as teclas 1 a N (as colunas)
 ordenam a coluna e, ao repetir, invertem a ordem: texto de A a Z, números por ordem crescente, e o
 que não tem valor fica no fim. A ordenação só muda a ordem em que as opções aparecem
 (`display_order`): o menu mantém a sua, que é a que «ALL CLEANUPS» segue. Não lê teclas, não
@@ -19,11 +20,19 @@ que a corre e depois chama `complete`.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 
 from caduceus.analysis.findings import Analysis, report_rows, warnings_of
+from caduceus.analysis.history import Comparison
 from caduceus.controllers.keys import Key
-from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut, item_label
+from caduceus.controllers.menu_model import (
+    AdminNeed,
+    Menu,
+    MenuItem,
+    Shortcut,
+    is_analysis,
+    item_label,
+)
 from caduceus.controllers.menus import MAIN_MENU
 from caduceus.controllers.tables import warnings_menu
 from caduceus.maintenance.actions import Action, Outcome
@@ -74,6 +83,10 @@ class Navigation:
     ignored: frozenset[str] = frozenset()  # os avisos da análise que o utilizador ignora
     report: Outcome | None = None  # o relatório a que se volta ao sair da lista dos seus avisos
     analysis_position: int = 0  # primeira linha visível no relatório de análise
+    analyzed_at: datetime | None = None  # quando se fez a análise mostrada
+    comparison: Comparison | None = None  # o que mudou desde a anterior, se a houve
+    showing_changes: bool = False
+    export_requested: bool = False  # a aplicação guarda o relatório mostrado e desliga isto
 
     @property
     def estimating(self) -> bool:
@@ -393,6 +406,8 @@ def loads_menu(navigation: Navigation, key: Key) -> bool:
     if navigation.estimating or navigation.confirming or key is Key.QUIT:
         return False
     if navigation.outcome is not None:
+        if navigation.notice is not None or navigation.showing_changes:
+            return False
         shortcut = _shortcut(navigation, key)
         if shortcut is not None:
             return _jump_to_loader(shortcut)
@@ -532,20 +547,40 @@ def _navigate(navigation: Navigation, key: Key) -> Navigation:
     return navigation
 
 
+def _scroll(navigation: Navigation, key: Key, count: int) -> Navigation:
+    position = navigation.analysis_position + (-1 if key is Key.UP else 1)
+    return replace(navigation, analysis_position=max(0, min(position, count - 1)))
+
+
+def _browse_changes(navigation: Navigation, comparison: Comparison, key: Key) -> Navigation:
+    if key in (Key.ENTER, Key.BACK, Key.LETTER_D):
+        return replace(navigation, showing_changes=False, analysis_position=0)
+    if key in (Key.UP, Key.DOWN):
+        return _scroll(navigation, key, len(comparison.changes))
+    return navigation
+
+
 def press(navigation: Navigation, key: Key) -> Navigation:
     if navigation.estimating:
         return navigation
     if navigation.outcome is not None:
+        if navigation.notice is not None:  # um aviso por cima do relatório, a que se volta
+            return replace(navigation, notice=None) if key is Key.BACK else navigation
+        if navigation.showing_changes and navigation.comparison is not None:
+            return _browse_changes(navigation, navigation.comparison, key)
         shortcut = _shortcut(navigation, key)
         if shortcut is not None:
             return _jump(navigation, shortcut)
         analysis = navigation.outcome.analysis
-        if key is Key.LETTER_X and analysis is not None and warnings_of(analysis):
-            return _open_warnings(navigation, navigation.outcome, analysis)
+        if analysis is not None and is_analysis(navigation.item):
+            if key is Key.LETTER_X and warnings_of(analysis):
+                return _open_warnings(navigation, navigation.outcome, analysis)
+            if key is Key.LETTER_D and navigation.comparison is not None:
+                return replace(navigation, showing_changes=True, analysis_position=0)
+            if key is Key.LETTER_E:
+                return replace(navigation, export_requested=True)
         if analysis is not None and key in (Key.UP, Key.DOWN):
-            last = max(0, len(report_rows(analysis)) - 1)
-            position = navigation.analysis_position + (-1 if key is Key.UP else 1)
-            return replace(navigation, analysis_position=max(0, min(position, last)))
+            return _scroll(navigation, key, len(report_rows(analysis)))
         if key is not Key.ENTER:
             return navigation
         if navigation.menu.defer_submenu_batches:
@@ -585,4 +620,11 @@ def complete(navigation: Navigation, outcome: Outcome) -> Navigation:
         return _open(replace(navigation, running=None), opens())
     if navigation.item.instant and not (went_wrong or outcome.rows):
         return replace(navigation, running=None)
-    return replace(navigation, running=None, outcome=outcome, analysis_position=0)
+    return replace(
+        navigation,
+        running=None,
+        outcome=outcome,
+        analysis_position=0,
+        analyzed_at=None,
+        comparison=None,
+    )

@@ -12,13 +12,19 @@ from caduceus.analysis.devices import analyze_devices
 from caduceus.analysis.disk import analyze_disk
 from caduceus.analysis.hardware import analyze_hardware
 from caduceus.analysis.memory import analyze_memory
+from caduceus.analysis.network import analyze_network
 from caduceus.analysis.programs import analyze_programs
 from caduceus.analysis.quick import analyze_quick
 from caduceus.analysis.security import analyze_security, analyze_security_quick
 from caduceus.analysis.stability import analyze_stability
 from caduceus.analysis.startup import analyze_startup
 from caduceus.analysis.system import analyze_system
-from caduceus.config import APP_CRASH_WINDOW_DAYS, STABILITY_WINDOW_DAYS
+from caduceus.config import (
+    APP_CRASH_WINDOW_DAYS,
+    DNS_TEST_NAME,
+    PING_HOST,
+    STABILITY_WINDOW_DAYS,
+)
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
@@ -78,6 +84,9 @@ from caduceus.maintenance.performance.power_plan import (
     set_balanced,
     set_high_performance,
 )
+from caduceus.maintenance.repair.network import flush_dns, reset_network
+from caduceus.maintenance.repair.windows_files import repair_windows
+from caduceus.maintenance.reports import open_reports
 
 _TEMP_AND_CACHES = (*temp_and_logs.LOCATIONS, *system_caches.LOCATIONS)
 
@@ -289,6 +298,32 @@ PROGRAMS_MENU = Menu(
     ),
 )
 
+REPAIR_MENU = Menu(
+    "repair.title",
+    (
+        MenuItem(
+            "repair.windows",
+            action=repair_windows,
+            description_key="repair.windows.description",
+            admin=AdminNeed.ALL,
+            confirm_key="repair.windows.confirm",
+        ),
+        MenuItem(
+            "repair.dns",
+            action=flush_dns,
+            description_key="repair.dns.description",
+        ),
+        MenuItem(
+            "repair.network",
+            action=reset_network,
+            description_key="repair.network.description",
+            admin=AdminNeed.ALL,
+            risky=True,
+            confirm_key="repair.network.confirm",
+        ),
+    ),
+)
+
 _DISK_USAGE = DiskUsage()
 
 MAINTENANCE_MENU = Menu(
@@ -316,6 +351,11 @@ MAINTENANCE_MENU = Menu(
             PROGRAMS_MENU,
             description_key="maintenance.programs.description",
         ),
+        MenuItem(
+            "maintenance.repair",
+            REPAIR_MENU,
+            description_key="maintenance.repair.description",
+        ),
     ),
 )
 
@@ -335,6 +375,41 @@ SAFE_MODE_MENU = Menu(
     ),
 )
 
+AUTO_REPORTS_MENU = Menu(
+    "settings.auto_reports.title",
+    (
+        MenuItem(
+            "setting.on",
+            description_key="settings.auto_reports.on.description",
+            choice=("auto_reports", True),
+        ),
+        MenuItem(
+            "setting.off",
+            description_key="settings.auto_reports.off.description",
+            choice=("auto_reports", False),
+        ),
+    ),
+)
+
+REPORTS_MENU = Menu(
+    "settings.reports.title",
+    (
+        MenuItem(
+            "settings.auto_reports",
+            AUTO_REPORTS_MENU,
+            description_key="settings.auto_reports.description",
+            setting="auto_reports",
+        ),
+        MenuItem(
+            "settings.reports.open",
+            action=open_reports,
+            description_key="settings.reports.open.description",
+            instant=True,
+            read_only=True,
+        ),
+    ),
+)
+
 SETTINGS_MENU = Menu(
     "settings.title",
     (
@@ -343,6 +418,11 @@ SETTINGS_MENU = Menu(
             SAFE_MODE_MENU,
             description_key="settings.safe_mode.description",
             setting="safe_mode",
+        ),
+        MenuItem(
+            "settings.reports",
+            REPORTS_MENU,
+            description_key="settings.reports.description",
         ),
         MenuItem(
             "settings.logs",
@@ -359,6 +439,10 @@ SETTINGS_MENU = Menu(
             instant=True,
         ),
     ),
+)
+
+_REPAIR_SHORTCUT = Shortcut(
+    Key.LETTER_R, "R", "hint.go_repair", ("menu.maintenance", "maintenance.repair")
 )
 
 # As estimativas das limpezas, pela ordem do menu, que a análise do disco soma sem limpar nada
@@ -379,6 +463,7 @@ _QUICK_AREAS = (
     ("analysis.security", analyze_security_quick),
     ("analysis.stability", analyze_stability),
     ("analysis.devices", analyze_devices),
+    ("analysis.network", analyze_network),
     ("analysis.system", analyze_system),
     ("analysis.hardware", analyze_hardware),
 )
@@ -452,11 +537,19 @@ ANALYSIS_CHECKS_MENU = Menu(
                 "days": str(STABILITY_WINDOW_DAYS),
                 "crash_days": str(APP_CRASH_WINDOW_DAYS),
             },
+            shortcuts=(_REPAIR_SHORTCUT,),
         ),
         MenuItem(
             "analysis.devices",
             action=analyze_devices,
             description_key="analysis.devices.description",
+        ),
+        MenuItem(
+            "analysis.network",
+            action=analyze_network,
+            description_key="analysis.network.description",
+            description_values={"host": PING_HOST, "name": DNS_TEST_NAME},
+            shortcuts=(_REPAIR_SHORTCUT,),
         ),
         MenuItem(
             "analysis.system",
@@ -497,6 +590,7 @@ ANALYSIS_MENU = Menu(
                     "hint.go_startup",
                     ("menu.maintenance", "maintenance.performance", "performance.startup"),
                 ),
+                _REPAIR_SHORTCUT,
             ),
         ),
         MenuItem(
@@ -512,8 +606,9 @@ ANALYSIS_MENU = Menu(
             description_key="analysis.full.description",
             confirm_key="analysis.full.confirm",
             admin=AdminNeed.SOME,
+            # Duas áreas podem ter o mesmo atalho, que só aparece uma vez
             shortcuts=tuple(
-                shortcut for item in ANALYSIS_CHECKS_MENU.items for shortcut in item.shortcuts
+                dict.fromkeys(s for item in ANALYSIS_CHECKS_MENU.items for s in item.shortcuts)
             ),
         ),
     ),

@@ -75,7 +75,11 @@ def startup_analysis(enabled: Sequence[StartupEntry], tasks: int, plan_key: str)
     ]
     findings = grouped(programs, others)
     suggestions = ("analysis.startup.suggestion",) if many or high else ()
-    return Analysis(findings, suggestions)
+    entries = tuple(
+        Finding("analysis.startup.entry", "setting.on", values={"name": entry.label})
+        for entry in enabled
+    )
+    return Analysis(findings, suggestions, tracked=entries)
 
 
 def analyze_startup(report: Report) -> Outcome:
