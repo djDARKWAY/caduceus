@@ -21,7 +21,7 @@ TABLE = (
 )
 
 
-def test_the_apps_with_updates_are_read_with_their_current_and_latest_versions() -> None:
+def test_updates_read_with_both_versions() -> None:
     assert parse_upgradable(TABLE) == [
         UpgradableApp("GitHub CLI", "GitHub.cli", "2.101.0", "2.106.0"),
         UpgradableApp("Ubisoft Connect", "Ubisoft.Connect", "< 175.2.0.1", "175.2.0.13"),
@@ -40,7 +40,7 @@ def empty_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(winget_upgrades, "_cache", None)
 
 
-def test_without_winget_the_list_is_unknown_and_not_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_winget_gives_unknown_list(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("shutil.which", lambda _name: None)
 
     assert list_upgradable() is None
@@ -56,7 +56,7 @@ def test_a_slow_winget_gives_an_unknown_list(monkeypatch: pytest.MonkeyPatch) ->
     assert list_upgradable() is None
 
 
-def test_the_list_is_reused_and_an_updated_app_leaves_it(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_list_is_reused_minus_updated_apps(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
 
     class Result:
@@ -80,7 +80,7 @@ def test_the_list_is_reused_and_an_updated_app_leaves_it(monkeypatch: pytest.Mon
     assert [app.package_id for app in second] == ["Ubisoft.Connect"]
 
 
-def test_each_chosen_app_is_updated_by_its_id_and_the_failures_are_reported(
+def test_updates_by_id_and_reports_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ran: list[list[str]] = []
@@ -119,7 +119,7 @@ def test_updating_one_app_touches_only_that_app(monkeypatch: pytest.MonkeyPatch)
     assert ran == ["A.App"]
 
 
-def test_the_table_is_read_as_utf_8_so_accented_titles_keep_the_columns_aligned(
+def test_table_is_read_as_utf_8(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class Result:

@@ -4,7 +4,7 @@ from caduceus.ui import i18n
 from caduceus.ui.i18n import available_languages, load_texts
 
 
-def test_available_languages_lists_english_with_its_name() -> None:
+def test_available_languages_list_english() -> None:
     assert available_languages()["en"] == "English"
 
 
@@ -14,7 +14,7 @@ def test_unsupported_language_is_rejected(language: str) -> None:
         load_texts(language)
 
 
-def test_missing_translation_falls_back_to_english(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_text_falls_back_to_english(monkeypatch: pytest.MonkeyPatch) -> None:
     english = {"language.name": "English", "a": "A", "b": "B"}
     partial = {"language.name": "Partial", "a": "X"}
     monkeypatch.setattr(i18n, "_language_codes", lambda: ["en", "xx"])

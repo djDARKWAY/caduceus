@@ -30,7 +30,7 @@ def found_names() -> set[str]:
     return {leftover.path.name for leftover in leftovers.find_leftover_folders()}
 
 
-def test_only_known_vendors_without_anything_installed_are_listed(
+def test_only_unused_vendors_are_listed(
     program_files: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(monkeypatch, ("Grand Theft Auto V Rockstar Games",))
@@ -42,7 +42,7 @@ def test_only_known_vendors_without_anything_installed_are_listed(
 
 
 @pytest.mark.usefixtures("program_files")
-def test_nothing_is_listed_when_windows_cannot_be_checked(
+def test_failed_windows_check_lists_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(leftovers, "installed_software", lambda: None)
@@ -50,7 +50,7 @@ def test_nothing_is_listed_when_windows_cannot_be_checked(
     assert found_names() == set()
 
 
-def test_software_installed_after_the_scan_keeps_its_folder(
+def test_reinstalled_software_keeps_its_folder(
     program_files: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(monkeypatch)

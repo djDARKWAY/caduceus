@@ -12,7 +12,7 @@ def refuse_to_run(*_args: object, **_kwargs: object) -> None:
     raise AssertionError("o tamanho da janela não devia ter sido alterado")
 
 
-def test_in_windows_terminal_the_console_size_is_left_alone(
+def test_windows_terminal_size_is_untouched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("WT_SESSION", "any-session")
@@ -22,7 +22,7 @@ def test_in_windows_terminal_the_console_size_is_left_alone(
     window.fix_console_size()
 
 
-def test_in_the_classic_console_the_size_is_fixed_and_locked(
+def test_classic_console_size_is_locked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[str] = []
@@ -36,7 +36,7 @@ def test_in_the_classic_console_the_size_is_fixed_and_locked(
     assert calls == ["mode", "lock"]
 
 
-def test_in_a_console_that_is_not_the_classic_one_the_size_is_left_alone(
+def test_other_console_size_is_untouched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("WT_SESSION", raising=False)
@@ -58,13 +58,11 @@ PROCESSES = [
 
 
 @pytest.mark.parametrize(("own_id", "expected"), [(30, 20), (50, None), (60, None), (99, None)])
-def test_only_a_real_shell_that_launched_the_app_is_closed(
-    own_id: int, expected: int | None
-) -> None:
+def test_only_the_launching_shell_is_closed(own_id: int, expected: int | None) -> None:
     assert window.launching_shell(PROCESSES, own_id) == expected
 
 
-def test_nothing_is_closed_when_the_app_was_not_launched_from_a_shell(
+def test_no_shell_launch_closes_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(window, "running_processes", lambda: PROCESSES)

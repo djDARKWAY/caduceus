@@ -41,7 +41,7 @@ def register(root: str, key_name: str, **values: str | int) -> None:
             winreg.SetValueEx(key, name, 0, kind, value)
 
 
-def test_programs_are_listed_by_name_with_their_size_and_install_date(uninstall_key: str) -> None:
+def test_programs_listed_with_size_and_date(uninstall_key: str) -> None:
     register(
         uninstall_key,
         "Zed",
@@ -60,7 +60,7 @@ def test_programs_are_listed_by_name_with_their_size_and_install_date(uninstall_
     assert programs[1].installed_on == "2025-03-14"
 
 
-def test_components_updates_and_programs_that_cannot_be_removed_are_not_listed(
+def test_unremovable_entries_are_not_listed(
     uninstall_key: str,
 ) -> None:
     register(uninstall_key, "Kept", DisplayName="Kept", UninstallString="kept.exe")
@@ -76,7 +76,7 @@ def test_components_updates_and_programs_that_cannot_be_removed_are_not_listed(
     assert [program.name for program in list_installed_programs()] == ["Kept"]
 
 
-def test_a_windows_installer_program_is_uninstalled_and_not_repaired(uninstall_key: str) -> None:
+def test_msi_program_is_uninstalled(uninstall_key: str) -> None:
     register(
         uninstall_key,
         MSI_PRODUCT,
@@ -90,7 +90,7 @@ def test_a_windows_installer_program_is_uninstalled_and_not_repaired(uninstall_k
     assert program.uninstall_command == f"MsiExec.exe /X{MSI_PRODUCT}"
 
 
-def test_the_same_program_registered_twice_is_listed_once(uninstall_key: str) -> None:
+def test_duplicate_registration_listed_once(uninstall_key: str) -> None:
     register(uninstall_key, "A", DisplayName="Tool", DisplayVersion="1.0", UninstallString="a.exe")
     register(uninstall_key, "B", DisplayName="Tool", DisplayVersion="1.0", UninstallString="b.exe")
 
@@ -109,13 +109,13 @@ def test_the_same_program_registered_twice_is_listed_once(uninstall_key: str) ->
         ('""', None),
     ],
 )
-def test_the_uninstaller_is_split_from_its_arguments(
+def test_uninstaller_is_split_from_arguments(
     command: str, expected: tuple[str, str] | None
 ) -> None:
     assert split_command(command) == expected
 
 
-def test_drivers_and_runtimes_can_only_be_uninstalled_with_safe_mode_off() -> None:
+def test_drivers_need_safe_mode_off() -> None:
     def named(name: str) -> InstalledProgram:
         return InstalledProgram(name, "", "", "", None, "x.exe", winreg.HKEY_CURRENT_USER, "")
 
@@ -134,7 +134,7 @@ def no_report(_step: Step) -> None:
     return None
 
 
-def test_a_program_whose_uninstaller_removed_it_is_reported_as_uninstalled(
+def test_removed_program_counts_as_uninstalled(
     uninstall_key: str, monkeypatch: pytest.MonkeyPatch, delete_key_tree: Callable[[str], None]
 ) -> None:
     program = registered_program(uninstall_key)
@@ -166,7 +166,7 @@ def test_a_program_whose_uninstaller_removed_it_is_reported_as_uninstalled(
         (ERROR_FILE_NOT_FOUND, "notice.uninstaller_not_opened"),
     ],
 )
-def test_a_program_that_was_not_uninstalled_says_why_and_stays_listed(
+def test_failed_uninstall_says_why(
     uninstall_key: str, monkeypatch: pytest.MonkeyPatch, error: int, notice: str
 ) -> None:
     program = registered_program(uninstall_key)
@@ -191,18 +191,18 @@ def program_running(
     )
 
 
-def test_a_program_is_a_leftover_when_its_uninstaller_and_its_folder_are_both_gone() -> None:
+def test_missing_uninstaller_and_folder() -> None:
     assert program_running(r'"C:\Caduceus tests\unins000.exe" /SILENT').has_missing_uninstaller
 
 
-def test_a_program_whose_uninstaller_file_exists_is_not_a_leftover(tmp_path: Path) -> None:
+def test_existing_uninstaller_is_not_leftover(tmp_path: Path) -> None:
     uninstaller = tmp_path / "unins000.exe"
     uninstaller.write_bytes(b"")
 
     assert not program_running(f'"{uninstaller}" /SILENT').has_missing_uninstaller
 
 
-def test_a_program_whose_folder_still_exists_is_not_a_leftover_even_without_its_uninstaller(
+def test_existing_folder_is_not_leftover(
     tmp_path: Path,
 ) -> None:
     command = rf'"{tmp_path}\unins000.exe"'
@@ -210,13 +210,13 @@ def test_a_program_whose_folder_still_exists_is_not_a_leftover_even_without_its_
     assert not program_running(command, location=str(tmp_path)).has_missing_uninstaller
 
 
-def test_a_program_that_does_not_register_its_folder_is_not_taken_as_a_leftover() -> None:
+def test_no_folder_is_not_leftover() -> None:
     command = r'"C:\Caduceus tests\python-installer.exe" /uninstall'
 
     assert not program_running(command, location="").has_missing_uninstaller
 
 
-def test_a_folder_on_a_drive_that_is_not_connected_is_not_taken_as_a_leftover() -> None:
+def test_offline_drive_is_not_leftover() -> None:
     absent = next(letter for letter in "ZYXWVUTSR" if not os.path.exists(f"{letter}:\\"))
 
     command = rf'"{absent}:\Games\unins000.exe"'
@@ -225,13 +225,13 @@ def test_a_folder_on_a_drive_that_is_not_connected_is_not_taken_as_a_leftover() 
 
 
 @pytest.mark.parametrize("command", ["MsiExec.exe /X{GUID}", "winget uninstall --id Tool", ""])
-def test_a_command_without_a_full_path_is_never_taken_as_a_missing_uninstaller(
+def test_relative_command_is_not_leftover(
     command: str,
 ) -> None:
     assert not program_running(command).has_missing_uninstaller
 
 
-def test_removing_a_leftover_entry_saves_a_backup_first_and_deletes_only_the_entry(
+def test_leftover_is_backed_up_then_deleted(
     uninstall_key: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
@@ -257,9 +257,7 @@ def test_removing_a_leftover_entry_saves_a_backup_first_and_deletes_only_the_ent
     assert outcome.rows[0].values == {"name": "Example"}
 
 
-def test_if_the_backup_cannot_be_saved_the_entry_is_kept(
-    uninstall_key: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_failed_backup_keeps_the_entry(uninstall_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
     program = registered_program(uninstall_key)
     monkeypatch.setattr(installed_programs, "run_system_tool", lambda *_args: False)
 
@@ -269,7 +267,7 @@ def test_if_the_backup_cannot_be_saved_the_entry_is_kept(
     assert is_installed(program)
 
 
-def test_a_machine_entry_is_not_touched_without_administrator(
+def test_machine_entry_needs_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse_to_run(*_args: object) -> bool:
@@ -289,7 +287,7 @@ def uninstall_option(row: MenuItem) -> MenuItem:
     return row.submenu.items[-1]
 
 
-def test_a_program_with_a_missing_uninstaller_offers_to_clean_the_leftover_instead(
+def test_broken_uninstaller_offers_cleanup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     machine = winreg.HKEY_LOCAL_MACHINE

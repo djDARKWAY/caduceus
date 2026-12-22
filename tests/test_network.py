@@ -32,9 +32,7 @@ def reply(
         (reply(3, 0, None), Status.UNCHECKED),
     ],
 )
-def test_a_response_is_judged_by_the_worst_of_its_time_and_its_losses(
-    record: dict[str, object], expected: Status
-) -> None:
+def test_response_takes_the_worst_measure(record: dict[str, object], expected: Status) -> None:
     assert response_finding(record, attention_ms=100, problem_ms=300).status is expected
 
 
@@ -48,9 +46,7 @@ def test_a_response_is_judged_by_the_worst_of_its_time_and_its_losses(
         (None, Status.UNCHECKED),
     ],
 )
-def test_a_weak_wifi_signal_is_flagged_and_one_that_cannot_be_read_is_not_ok(
-    signal: int | None, expected: Status
-) -> None:
+def test_weak_wifi_is_flagged(signal: int | None, expected: Status) -> None:
     assert signal_finding(signal).status is expected
 
 
@@ -61,7 +57,7 @@ def dns_statuses(*times: int | None) -> list[Status | None]:
     return [finding.status for finding in dns_findings(records)]
 
 
-def test_a_dns_server_that_fails_is_only_a_problem_when_no_other_one_answers() -> None:
+def test_dns_failure_needs_all_servers_down() -> None:
     assert dns_statuses(20, None) == [Status.OK, Status.ATTENTION]
     assert dns_statuses(None, None) == [Status.PROBLEM, Status.PROBLEM]
     assert dns_statuses(150) == [Status.ATTENTION]
@@ -72,7 +68,7 @@ def labels(findings: tuple[Finding, ...]) -> list[str]:
     return [finding.label_key.rsplit(".", 1)[-1] for finding in findings]
 
 
-def test_without_internet_only_the_connection_is_reported() -> None:
+def test_offline_reports_only_connection() -> None:
     analysis = network_analysis(
         [{"Kind": "connection", "Online": False, "Name": "Ethernet"}, reply(3, 0, None)]
     )
@@ -81,7 +77,7 @@ def test_without_internet_only_the_connection_is_reported() -> None:
     assert analysis.status is Status.PROBLEM
 
 
-def test_a_network_that_answers_is_online_even_if_windows_could_not_confirm_it() -> None:
+def test_answering_network_is_online() -> None:
     analysis = network_analysis(
         [
             {"Kind": "connection", "Online": False, "Name": "Wi-Fi"},
@@ -96,5 +92,5 @@ def test_a_network_that_answers_is_online_even_if_windows_could_not_confirm_it()
     assert analysis.status is Status.OK
 
 
-def test_a_network_that_cannot_be_read_is_unchecked() -> None:
+def test_unreadable_network_is_unchecked() -> None:
     assert network_analysis(None).status is Status.UNCHECKED

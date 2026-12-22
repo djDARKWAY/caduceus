@@ -45,7 +45,7 @@ PROCESSES = [
 ]
 
 
-def test_only_background_and_frozen_programs_of_the_user_can_be_closed() -> None:
+def test_only_idle_user_programs_can_close() -> None:
     found = select_background(
         PROCESSES, with_window={10, 40, 95}, hung={95}, own_id=_OWN, windows_folder=r"C:\Windows"
     )
@@ -57,7 +57,7 @@ def test_only_background_and_frozen_programs_of_the_user_can_be_closed() -> None
     ]
 
 
-def test_a_program_with_one_window_keeps_all_its_processes() -> None:
+def test_single_window_keeps_all_processes() -> None:
     found = select_background(
         PROCESSES, with_window={10, 40, 51}, hung=set(), own_id=_OWN, windows_folder=r"C:\Windows"
     )
@@ -65,7 +65,7 @@ def test_a_program_with_one_window_keeps_all_its_processes() -> None:
     assert r"C:\Apps\Updater\updater.exe" not in [p.path for p in found]
 
 
-def test_only_the_process_still_running_the_listed_program_is_closed() -> None:
+def test_only_the_listed_program_is_closed() -> None:
     # O executável base: o do ambiente virtual é um lançador que arranca outro processo
     python = os.path.join(sys.base_prefix, "python.exe")
     sleeper = subprocess.Popen([python, "-c", "import time; time.sleep(30)"])

@@ -41,6 +41,7 @@ class Shortcut:
 # `admin` diz se (parte d)a opção só funciona como administrador; `risky`, as ações que o
 # Modo seguro bloqueia; `confirm_key`, as que só correm depois de o utilizador confirmar o aviso
 # com esse texto; `estimate`, o que calcula quanto a ação deve libertar (para a tabela do menu);
+# `always_estimate`, a estimativa que outras ações mudam e por isso se recalcula sempre;
 # `setting`, o nome da definição cujo estado a opção mostra (e que o seu submenu muda); `choice`, a
 # definição e o valor que a opção grava ao ser escolhida (volta ao menu anterior);
 # `runs_all`, a opção que corre todas as
@@ -67,6 +68,7 @@ class MenuItem:
     risky: bool = False
     confirm_key: str | None = None
     estimate: Estimator | None = None
+    always_estimate: bool = False
     setting: str | None = None
     choice: tuple[str, bool] | None = None
     runs_all: bool = False

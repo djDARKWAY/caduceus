@@ -35,7 +35,7 @@ def clean(*locations: Location) -> Outcome:
     return clean_locations(locations, lambda _: None)
 
 
-def test_everything_inside_the_folder_goes_but_the_folder_stays(tmp_path: Path) -> None:
+def test_folder_is_emptied_but_kept(tmp_path: Path) -> None:
     write(tmp_path / "a.txt", size=10)
     write(tmp_path / "sub" / "b.txt", size=20)
 
@@ -46,7 +46,7 @@ def test_everything_inside_the_folder_goes_but_the_folder_stays(tmp_path: Path) 
     assert list(tmp_path.iterdir()) == []
 
 
-def test_files_newer_than_the_minimum_age_are_kept(tmp_path: Path) -> None:
+def test_recent_files_are_kept(tmp_path: Path) -> None:
     write(tmp_path / "old.tmp", age_hours=48)
     write(tmp_path / "new.tmp", age_hours=1)
 
@@ -56,7 +56,7 @@ def test_files_newer_than_the_minimum_age_are_kept(tmp_path: Path) -> None:
     assert [path.name for path in tmp_path.iterdir()] == ["new.tmp"]
 
 
-def test_only_names_matching_the_pattern_are_deleted(tmp_path: Path) -> None:
+def test_only_matching_names_are_deleted(tmp_path: Path) -> None:
     write(tmp_path / "thumbcache_32.db")
     write(tmp_path / "thumbcache_96.db")
     write(tmp_path / "keep.txt")
@@ -67,20 +67,18 @@ def test_only_names_matching_the_pattern_are_deleted(tmp_path: Path) -> None:
     assert [path.name for path in tmp_path.iterdir()] == ["keep.txt"]
 
 
-def test_a_location_that_does_not_exist_is_ignored(tmp_path: Path) -> None:
+def test_missing_location_is_ignored(tmp_path: Path) -> None:
     assert clean(Location(str(tmp_path / "missing"), "category.test")) == Outcome(0, 0)
 
 
-def test_environment_variables_in_the_path_are_expanded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_path_variables_are_expanded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CADUCEUS_TEST_FOLDER", str(tmp_path))
     write(tmp_path / "a.txt")
 
     assert clean(Location("%CADUCEUS_TEST_FOLDER%", "category.test")).items == 1
 
 
-def test_a_location_that_needs_administrator_is_reported_and_left_alone(
+def test_admin_location_is_reported_and_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(cleaner, "is_admin", lambda: False)
@@ -93,9 +91,7 @@ def test_a_location_that_needs_administrator_is_reported_and_left_alone(
     assert (tmp_path / "a.txt").exists()
 
 
-def test_a_protected_folder_that_cannot_even_be_checked_asks_for_administrator(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_protected_folder_asks_for_admin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def deny(_path: Path) -> bool:
         raise PermissionError
 
@@ -108,9 +104,7 @@ def test_a_protected_folder_that_cannot_even_be_checked_asks_for_administrator(
     assert outcome.failures == ()
 
 
-def test_a_folder_that_cannot_be_read_as_a_normal_user_is_a_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_unreadable_folder_is_a_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def deny(_path: Path) -> bool:
         raise PermissionError
 
@@ -121,7 +115,7 @@ def test_a_folder_that_cannot_be_read_as_a_normal_user_is_a_failure(
     assert outcome.failures == (str(tmp_path),)
 
 
-def test_a_junction_is_never_followed_outside_the_folder(tmp_path: Path) -> None:
+def test_junction_is_never_followed(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     write(outside / "keep.txt")
     root = tmp_path / "root"
@@ -134,7 +128,7 @@ def test_a_junction_is_never_followed_outside_the_folder(tmp_path: Path) -> None
     assert (outside / "keep.txt").exists()
 
 
-def test_a_target_folder_that_is_a_junction_is_refused_and_its_destination_untouched(
+def test_junction_target_is_refused(
     tmp_path: Path,
 ) -> None:
     outside = tmp_path / "outside"
@@ -148,7 +142,7 @@ def test_a_target_folder_that_is_a_junction_is_refused_and_its_destination_untou
     assert (outside / "keep.txt").exists()
 
 
-def test_a_target_folder_below_a_junction_is_refused_and_its_destination_untouched(
+def test_target_below_a_junction_is_refused(
     tmp_path: Path,
 ) -> None:
     outside = tmp_path / "outside"
@@ -162,9 +156,7 @@ def test_a_target_folder_below_a_junction_is_refused_and_its_destination_untouch
     assert (outside / "cache" / "keep.txt").exists()
 
 
-def test_a_file_that_cannot_be_deleted_is_left_alone_and_not_counted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_undeletable_file_is_not_counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(_path: Path, _missing_ok: bool = False) -> None:
         raise PermissionError
 
@@ -177,7 +169,7 @@ def test_a_file_that_cannot_be_deleted_is_left_alone_and_not_counted(
     assert (tmp_path / "locked.tmp").exists()
 
 
-def test_progress_reports_each_entry_with_what_is_being_cleaned(tmp_path: Path) -> None:
+def test_progress_reports_each_entry(tmp_path: Path) -> None:
     for name in ("a.txt", "b.txt", "c.txt"):
         write(tmp_path / name)
     steps: list[Step] = []
@@ -190,7 +182,7 @@ def test_progress_reports_each_entry_with_what_is_being_cleaned(tmp_path: Path) 
     }
 
 
-def test_results_are_grouped_by_category_in_the_order_of_the_locations(tmp_path: Path) -> None:
+def test_results_follow_the_location_order(tmp_path: Path) -> None:
     write(tmp_path / "a" / "x.txt", size=10)
     write(tmp_path / "b" / "y.txt", size=20)
     write(tmp_path / "c" / "z.txt", size=5)
@@ -210,7 +202,7 @@ def test_results_are_grouped_by_category_in_the_order_of_the_locations(tmp_path:
     ]
 
 
-def test_the_estimate_counts_what_would_be_freed_and_deletes_nothing(tmp_path: Path) -> None:
+def test_estimate_counts_without_deleting(tmp_path: Path) -> None:
     write(tmp_path / "old.tmp", size=10, age_hours=48)
     write(tmp_path / "sub" / "old2.tmp", size=20, age_hours=48)
     write(tmp_path / "new.tmp", size=100, age_hours=1)
@@ -221,9 +213,7 @@ def test_the_estimate_counts_what_would_be_freed_and_deletes_nothing(tmp_path: P
     assert len(list(tmp_path.rglob("*.tmp"))) == 3
 
 
-def test_the_estimate_skips_locations_that_need_an_administrator_when_not_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_estimate_skips_admin_locations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cleaner, "is_admin", lambda: False)
     write(tmp_path / "a.txt", size=10)
 
@@ -240,7 +230,7 @@ def test_the_estimate_never_follows_a_junction(tmp_path: Path) -> None:
     assert estimate_locations([Location(str(root), "category.test")]) == 0
 
 
-def test_the_estimate_ignores_a_target_folder_that_is_or_is_below_a_junction(
+def test_estimate_ignores_junction_targets(
     tmp_path: Path,
 ) -> None:
     outside = tmp_path / "outside"
@@ -251,7 +241,7 @@ def test_the_estimate_ignores_a_target_folder_that_is_or_is_below_a_junction(
     assert estimate_locations([Location(str(tmp_path / "link" / "cache"), "category.test")]) == 0
 
 
-def test_a_star_in_the_path_cleans_every_matching_folder_and_only_those(tmp_path: Path) -> None:
+def test_star_path_cleans_only_matches(tmp_path: Path) -> None:
     write(tmp_path / "Default" / "Cache" / "a.bin", size=10)
     write(tmp_path / "Profile 1" / "Cache" / "b.bin", size=20)
     write(tmp_path / "Default" / "Cookies" / "keep.db", size=5)
@@ -262,11 +252,11 @@ def test_a_star_in_the_path_cleans_every_matching_folder_and_only_those(tmp_path
     assert (tmp_path / "Default" / "Cookies" / "keep.db").exists()
 
 
-def test_a_star_that_matches_nothing_is_not_an_error(tmp_path: Path) -> None:
+def test_star_without_matches_is_not_an_error(tmp_path: Path) -> None:
     assert clean(Location(str(tmp_path / "*" / "Cache"), "category.test")) == Outcome(0, 0)
 
 
-def test_the_estimate_and_the_cleaning_agree_on_a_star_path(tmp_path: Path) -> None:
+def test_star_estimate_matches_cleaning(tmp_path: Path) -> None:
     write(tmp_path / "Default" / "Cache" / "a.bin", size=10)
     write(tmp_path / "Profile 1" / "Cache" / "b.bin", size=20)
     location = Location(str(tmp_path / "*" / "Cache"), "category.test")
@@ -275,7 +265,7 @@ def test_the_estimate_and_the_cleaning_agree_on_a_star_path(tmp_path: Path) -> N
     assert clean(location).bytes_freed == 30
 
 
-def test_a_folder_found_by_a_star_that_is_a_junction_is_refused(tmp_path: Path) -> None:
+def test_junction_matched_by_star_is_refused(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     write(outside / "Cache" / "keep.bin", size=10)
     profiles = tmp_path / "profiles"
@@ -288,7 +278,7 @@ def test_a_folder_found_by_a_star_that_is_a_junction_is_refused(tmp_path: Path) 
     assert (outside / "Cache" / "keep.bin").exists()
 
 
-def test_files_newer_than_the_default_window_are_kept_without_asking(tmp_path: Path) -> None:
+def test_default_window_keeps_recent_files(tmp_path: Path) -> None:
     write(tmp_path / "just-created.tmp", age_hours=0)
 
     outcome = clean(Location(str(tmp_path), "category.test"))

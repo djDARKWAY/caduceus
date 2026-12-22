@@ -41,7 +41,7 @@ exit $LASTEXITCODE
         (False, False, True, 1),
     ],
 )
-def test_interactive_launcher_requests_elevation_only_when_needed(
+def test_launcher_elevates_only_when_needed(
     tmp_path: Path,
     admin: bool,
     prepare_only: bool,
@@ -156,7 +156,7 @@ def prepare_project(
     ("release", "newer"),
     [("v0.14.0", True), ("0.13.0", False), ("v0.9.9", False), ("v1.0.0-rc1", False)],
 )
-def test_launcher_compares_stable_versions_and_logs_the_preparation(
+def test_launcher_compares_stable_versions(
     tmp_path: Path,
     release: str,
     newer: bool,
@@ -173,7 +173,7 @@ def test_launcher_compares_stable_versions_and_logs_the_preparation(
     assert "simulated-read-only-token" not in log
 
 
-def test_launcher_rebuilds_an_invalid_environment_from_local_resources(tmp_path: Path) -> None:
+def test_launcher_rebuilds_invalid_environment(tmp_path: Path) -> None:
     result, log = prepare_project(tmp_path, corrupt=True, offline=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "verificacao de releases foi suspensa" in log
@@ -183,7 +183,7 @@ def test_launcher_rebuilds_an_invalid_environment_from_local_resources(tmp_path:
     assert len(backups) == 1 and (backups[0] / "original.txt").is_file()
 
 
-def test_launcher_restores_the_original_environment_when_repair_fails(tmp_path: Path) -> None:
+def test_failed_repair_restores_environment(tmp_path: Path) -> None:
     result, log = prepare_project(tmp_path, corrupt=True, fail=True)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "O ambiente anterior foi reposto" in log

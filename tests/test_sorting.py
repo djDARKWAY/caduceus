@@ -29,7 +29,7 @@ def shown(navigation: Navigation) -> list[str | None]:
     return [navigation.menu.items[index].label for index in display_order(navigation)]
 
 
-def test_key_2_sorts_the_size_column_up_then_down_with_the_unknown_sizes_last() -> None:
+def test_size_sort_keeps_unknown_last() -> None:
     navigation = table(("Beta", 300), ("Alpha", None), ("Gamma", 100), ("Delta", 200))
 
     up = press(navigation, Key.COLUMN_2)
@@ -41,7 +41,7 @@ def test_key_2_sorts_the_size_column_up_then_down_with_the_unknown_sizes_last() 
     assert shown(up_again) == shown(up)
 
 
-def test_key_1_sorts_the_names_alphabetically_ignoring_case_and_again_reverses_them() -> None:
+def test_name_sort_ignores_case_and_reverses() -> None:
     navigation = table(("beta", 1), ("Alpha", 2), ("gamma", 3))
 
     up = press(navigation, Key.COLUMN_1)
@@ -51,7 +51,7 @@ def test_key_1_sorts_the_names_alphabetically_ignoring_case_and_again_reverses_t
     assert shown(down) == ["gamma", "beta", "Alpha"]
 
 
-def test_choosing_another_column_starts_in_ascending_order_again() -> None:
+def test_new_column_starts_ascending() -> None:
     navigation = table(("beta", 1), ("Alpha", 2))
     sized_down = press(press(navigation, Key.COLUMN_2), Key.COLUMN_2)
 
@@ -60,20 +60,20 @@ def test_choosing_another_column_starts_in_ascending_order_again() -> None:
     assert shown(named) == ["Alpha", "beta"]
 
 
-def test_a_column_key_that_the_table_does_not_have_does_nothing() -> None:
+def test_missing_column_key_does_nothing() -> None:
     navigation = table(("Alpha", 1))
 
     assert press(navigation, Key.COLUMN_3) == navigation
 
 
-def test_the_column_keys_do_nothing_outside_the_tables() -> None:
+def test_column_keys_only_work_in_tables() -> None:
     main_menu = Navigation()
 
     assert column_count(MAIN_MENU) == 0
     assert press(main_menu, Key.COLUMN_1) == main_menu
 
 
-def test_the_cursor_goes_to_the_first_shown_row_and_then_follows_the_order_that_is_shown() -> None:
+def test_cursor_follows_the_shown_order() -> None:
     at_gamma = press(table(("Beta", 300), ("Alpha", None), ("Gamma", 100)), Key.COLUMN_2)
 
     assert shown(at_gamma) == ["Gamma", "Beta", "Alpha"]
@@ -82,7 +82,7 @@ def test_the_cursor_goes_to_the_first_shown_row_and_then_follows_the_order_that_
     assert press(at_gamma, Key.UP).item.label == "Alpha"
 
 
-def test_sorting_never_changes_the_order_of_the_menu_itself() -> None:
+def test_sorting_keeps_the_menu_order() -> None:
     navigation = table(("Beta", 300), ("Alpha", 100))
 
     sorted_up = press(navigation, Key.COLUMN_2)
@@ -90,7 +90,7 @@ def test_sorting_never_changes_the_order_of_the_menu_itself() -> None:
     assert sorted_up.menu is navigation.menu
 
 
-def test_the_state_column_sorts_off_before_on_and_the_text_columns_by_what_is_shown() -> None:
+def test_state_and_text_columns_sort() -> None:
     def option(name: str, enabled: bool, trigger: str) -> MenuItem:
         return MenuItem(f"task:{name}", label=name, state=lambda: enabled, cells=(trigger,))
 
@@ -108,7 +108,7 @@ def test_the_state_column_sorts_off_before_on_and_the_text_columns_by_what_is_sh
     assert shown(press(navigation, Key.COLUMN_3)) == ["B", "A"]  # Logon vem antes de Startup
 
 
-def test_run_all_stays_last_and_the_cleanups_keep_the_order_they_run_in() -> None:
+def test_run_all_stays_last_when_sorting() -> None:
     estimates = {item.label_key: index for index, item in enumerate(CLEANUP_MENU.items)}
     navigation = Navigation(
         menus=(MAIN_MENU, CLEANUP_MENU), selected=(MAINTENANCE, 0), estimates=estimates
@@ -128,7 +128,7 @@ def test_leaving_the_table_forgets_the_sort() -> None:
     assert press(sorted_up, Key.BACK).sort is None
 
 
-def test_after_an_uninstall_the_list_keeps_its_sort_and_the_cursor_its_place_in_it() -> None:
+def test_uninstall_keeps_sort_and_position() -> None:
     installed: dict[str, int] = {"A": 300, "B": 100, "C": 200}
 
     def program(name: str, size: int) -> MenuItem:
@@ -157,7 +157,7 @@ def test_after_an_uninstall_the_list_keeps_its_sort_and_the_cursor_its_place_in_
     assert back.item.label == "C"
 
 
-def test_sorting_moves_the_cursor_to_the_first_row_of_the_new_order() -> None:
+def test_sorting_moves_cursor_to_first_row() -> None:
     estimates = {
         item.label_key: index
         for index, item in enumerate(CLEANUP_MENU.items)
@@ -172,7 +172,7 @@ def test_sorting_moves_the_cursor_to_the_first_row_of_the_new_order() -> None:
     assert sorted_down.index == display_order(sorted_down)[0]
 
 
-def test_the_update_all_option_stays_last_in_any_sort_and_runs_its_own_action() -> None:
+def test_update_all_stays_last_in_any_sort() -> None:
     def update_all(_report: Report) -> Outcome:
         return Outcome(2, 0)
 
@@ -193,7 +193,7 @@ def test_the_update_all_option_stays_last_in_any_sort_and_runs_its_own_action() 
     assert press(replace(navigation, selected=(0, 2)), Key.ENTER).running is update_all
 
 
-def test_opening_or_reloading_a_list_is_announced_so_the_loading_can_be_shown() -> None:
+def test_list_loading_is_announced() -> None:
     def loader() -> Menu:
         return Menu("programs.title", ())
 

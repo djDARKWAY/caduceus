@@ -28,7 +28,7 @@ def test_dism_progress_is_read_from_its_output(output: bytes, expected: int | No
     assert parse_percent(output) == expected
 
 
-def test_component_cleanup_without_administrator_asks_for_it_and_runs_nothing(
+def test_component_cleanup_needs_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(components, "is_admin", lambda: False)
@@ -40,9 +40,7 @@ def test_component_cleanup_without_administrator_asks_for_it_and_runs_nothing(
     assert outcome.rows == ()
 
 
-def test_windows_old_without_administrator_asks_for_it_and_touches_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_windows_old_needs_administrator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "Windows.old").mkdir()
     monkeypatch.setenv("SystemDrive", str(tmp_path))
     monkeypatch.setattr(windows_old, "is_admin", lambda: False)
@@ -55,7 +53,7 @@ def test_windows_old_without_administrator_asks_for_it_and_touches_nothing(
     assert (tmp_path / "Windows.old").is_dir()
 
 
-def test_windows_old_that_does_not_exist_is_not_an_error(
+def test_missing_windows_old_is_not_an_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SystemDrive", str(tmp_path))
@@ -66,19 +64,19 @@ def test_windows_old_that_does_not_exist_is_not_an_error(
     assert (outcome.items, outcome.bytes_freed, outcome.rows) == (0, 0, ())
 
 
-def test_the_cleanup_profile_is_never_one_that_another_handler_already_uses() -> None:
+def test_cleanup_profile_is_never_reused() -> None:
     taken = {6471, 6472, 6474}
 
     assert windows_old.free_profile(taken) == 6473
     assert windows_old.free_profile(set()) == 6471
 
 
-def test_without_any_free_cleanup_profile_nothing_runs() -> None:
+def test_no_free_profile_runs_nothing() -> None:
     with pytest.raises(OSError, match="perfis"):
         windows_old.free_profile(set(range(10000)))
 
 
-def test_restore_points_without_administrator_ask_for_it_and_run_nothing(
+def test_restore_points_need_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(restore_points, "is_admin", lambda: False)
@@ -111,7 +109,7 @@ class FakeProcess:
         return self.exit_code
 
 
-def test_restore_points_are_deleted_for_the_system_drive_only(
+def test_restore_points_only_on_system_drive(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     launched: list[FakeProcess] = []
@@ -132,7 +130,7 @@ def test_restore_points_are_deleted_for_the_system_drive_only(
     assert outcome.rows[0].label_key == "category.restore_points"
 
 
-def test_a_failed_system_tool_is_reported_as_a_failure_and_not_as_space_freed(
+def test_failed_tool_is_not_space_freed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(restore_points, "is_admin", lambda: True)
@@ -144,7 +142,7 @@ def test_a_failed_system_tool_is_reported_as_a_failure_and_not_as_space_freed(
     assert outcome.rows == ()
 
 
-def test_a_running_tool_reports_progress_under_the_step_it_was_given(
+def test_tool_progress_uses_the_given_step(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class SlowProcess(FakeProcess):

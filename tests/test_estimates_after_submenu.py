@@ -3,7 +3,7 @@ from caduceus.controllers.menu_model import Menu, MenuItem
 from caduceus.controllers.navigation import Navigation, finish_estimates, press
 
 
-def test_coming_back_from_a_submenu_keeps_the_estimates_of_the_menu() -> None:
+def test_submenu_return_keeps_estimates() -> None:
     submenu = Menu("sub", (MenuItem("inside"),))
     cleanups = Menu(
         "cleanups",

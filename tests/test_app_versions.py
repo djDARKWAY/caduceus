@@ -41,7 +41,7 @@ def remaining(folder: Path) -> set[str]:
     return {entry.name for entry in folder.iterdir() if entry.is_dir()}
 
 
-def test_only_the_versions_older_than_the_newest_are_removed(folders: Path) -> None:
+def test_only_old_versions_are_removed(folders: Path) -> None:
     app = make_squirrel_app(folders / "Local", "1.0.9", "1.0.10", "1.0.2")
 
     clean()
@@ -50,9 +50,7 @@ def test_only_the_versions_older_than_the_newest_are_removed(folders: Path) -> N
     assert (app / "Example.exe").exists()
 
 
-def test_old_versions_stay_while_the_app_is_running(
-    folders: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_old_versions_stay_while_app_runs(folders: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = make_squirrel_app(folders / "Local", "1.0.0", "2.0.0")
     monkeypatch.setattr(cleaner, "running_process_names", lambda: {"example"})
 
@@ -62,16 +60,48 @@ def test_old_versions_stay_while_the_app_is_running(
 
 
 @pytest.mark.parametrize("missing", [r"packages\RELEASES", r"app-2.0.0\Example.exe"])
-def test_nothing_is_listed_without_the_updater_or_with_an_unfinished_update(
-    folders: Path, missing: str
-) -> None:
+def test_unfinished_update_lists_nothing(folders: Path, missing: str) -> None:
     app = make_squirrel_app(folders / "Local", "1.0.0", "2.0.0")
     (app / missing).unlink()
 
     assert app_versions.old_version_locations() == ()
 
 
-def test_ubisoft_keeps_the_installed_and_the_pending_update(folders: Path) -> None:
+def make_opera(local: Path, current: str, *versions: str) -> Path:
+    install = local / "Programs" / "Opera"
+    make_file(install / "installation_status.json").write_text(f'{{"_subfolder": "{current}"}}')
+    for version in versions:
+        make_file(install / version / "opera_browser.dll")
+    return install
+
+
+def test_opera_keeps_the_current_and_newer(folders: Path) -> None:
+    versions = ("141.0.1.1", "142.0.1.32", "142.0.1.45", "143.0.1.1")
+    install = make_opera(folders / "Local", "142.0.1.45", *versions)
+
+    clean()
+
+    assert remaining(install) == {"142.0.1.45", "143.0.1.1"}
+
+
+def test_opera_without_its_current_version(folders: Path) -> None:
+    make_opera(folders / "Local", "142.0.1.45", "141.0.1.1")
+
+    assert app_versions.old_version_locations() == ()
+
+
+def test_applied_squirrel_packages_are_removed(folders: Path) -> None:
+    app = make_squirrel_app(folders / "Local", "1.0.0")
+    package = make_file(app / "packages" / "ExampleApp-1.0.0-full.nupkg")
+    os.utime(package, (0, 0))
+
+    clean()
+
+    assert not package.exists()
+    assert (app / "packages" / "RELEASES").exists()
+
+
+def test_ubisoft_keeps_installed_and_pending(folders: Path) -> None:
     patches = folders / "ProgramData" / "Ubisoft" / "Ubisoft Game Launcher" / "patch"
     for name in ("9999", "13416", "13423", "13459"):
         make_file(patches / name / "upc.exe")
@@ -83,7 +113,7 @@ def test_ubisoft_keeps_the_installed_and_the_pending_update(folders: Path) -> No
     assert (patches / "patch.txt").exists()
 
 
-def test_a_folder_with_a_running_program_is_left_whole(
+def test_folder_in_use_is_left_whole(
     folders: Path, start_program: Callable[[Path], subprocess.Popen[bytes]]
 ) -> None:
     tool = folders / "tool"

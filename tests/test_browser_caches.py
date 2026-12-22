@@ -16,7 +16,7 @@ def make_file(root: Path, name: str) -> Path:
     return path
 
 
-def test_every_graphics_cache_of_a_chromium_browser_is_removed_and_the_user_data_is_not(
+def test_graphics_caches_go_and_user_data_stays(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))

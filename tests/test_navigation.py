@@ -51,7 +51,7 @@ def open_temp_files_action() -> Navigation:
     return press_all(*CLEANUP_PATH, Key.SPACE, Key.ENTER, Key.ENTER)
 
 
-def test_down_on_the_last_option_goes_to_the_first() -> None:
+def test_down_on_last_option_wraps() -> None:
     selectable = [item for item in MAIN_MENU.items if not item.only_without_admin]
 
     assert press_all(*[Key.DOWN] * len(selectable)).index == 0
@@ -61,28 +61,28 @@ def test_up_on_the_first_option_goes_to_the_last() -> None:
     assert press_all(Key.UP).index == len(MAIN_MENU.items) - 1
 
 
-def test_enter_on_manual_maintenance_opens_its_menu() -> None:
+def test_enter_opens_manual_maintenance() -> None:
     navigation = press_all(*[Key.DOWN] * MAINTENANCE, Key.ENTER)
     assert navigation.menu is MAINTENANCE_MENU
     assert navigation.index == 0
 
 
-def test_enter_on_free_up_space_opens_the_cleanup_menu() -> None:
+def test_enter_opens_the_cleanup_menu() -> None:
     navigation = press_all(*[Key.DOWN] * MAINTENANCE, Key.ENTER, Key.ENTER)
     assert navigation.menu is CLEANUP_MENU
 
 
-def test_backspace_returns_to_the_previous_menu_with_its_selection() -> None:
+def test_backspace_restores_previous_selection() -> None:
     navigation = press_all(*[Key.DOWN] * MAINTENANCE, Key.ENTER, Key.BACK)
     assert navigation.menu is MAIN_MENU
     assert navigation.index == MAINTENANCE
 
 
-def test_backspace_on_the_main_menu_changes_nothing() -> None:
+def test_backspace_on_main_menu_does_nothing() -> None:
     assert press_all(Key.BACK) == press_all()
 
 
-def test_option_without_a_screen_shows_a_notice_that_only_backspace_closes() -> None:
+def test_missing_screen_shows_a_notice() -> None:
     menu = Menu("unfinished", (MenuItem("unfinished.option"),))
     navigation = press(Navigation(menus=(menu,)), Key.ENTER)
     assert navigation.notice
@@ -93,7 +93,7 @@ def test_option_without_a_screen_shows_a_notice_that_only_backspace_closes() -> 
     assert press(navigation, Key.BACK).menu is menu
 
 
-def test_full_analysis_asks_for_confirmation_before_running() -> None:
+def test_full_analysis_asks_for_confirmation() -> None:
     navigation = press_all(Key.ENTER, Key.DOWN, Key.DOWN, Key.ENTER)
     assert navigation.menu is ANALYSIS_MENU and navigation.confirming
     assert navigation.running is None
@@ -101,13 +101,13 @@ def test_full_analysis_asks_for_confirmation_before_running() -> None:
     assert press(navigation, Key.ENTER).running is ANALYSIS_MENU.items[-1].action
 
 
-def test_cleanup_requires_marking_and_confirmation() -> None:
+def test_cleanup_needs_mark_and_confirmation() -> None:
     unmarked = press_all(*CLEANUP_PATH, Key.ENTER)
     assert unmarked.running is None and not unmarked.confirming
     assert open_temp_files_action().running is not None
 
 
-def test_a_finished_action_shows_its_outcome_until_enter_is_pressed() -> None:
+def test_outcome_stays_until_enter() -> None:
     outcome = Outcome(items=2, bytes_freed=100)
 
     navigation = complete(open_temp_files_action(), outcome)
@@ -150,7 +150,7 @@ def open_windows_old_confirmation() -> Navigation:
     )
 
 
-def test_an_action_with_a_warning_asks_for_confirmation_before_running() -> None:
+def test_risky_action_asks_for_confirmation() -> None:
     navigation = open_windows_old_confirmation()
 
     assert navigation.confirming
@@ -165,7 +165,7 @@ def test_enter_confirms_and_runs_the_action() -> None:
     assert navigation.marked == {"cleanup.previous_windows"}
 
 
-def test_backspace_cancels_the_confirmation_without_running_anything() -> None:
+def test_backspace_cancels_confirmation() -> None:
     navigation = press(open_windows_old_confirmation(), Key.BACK)
 
     assert not navigation.confirming
@@ -174,7 +174,7 @@ def test_backspace_cancels_the_confirmation_without_running_anything() -> None:
 
 
 @pytest.mark.parametrize("key", [Key.UP, Key.DOWN, Key.QUIT, Key.OTHER])
-def test_only_enter_and_backspace_answer_the_confirmation(key: Key) -> None:
+def test_confirmation_ignores_other_keys(key: Key) -> None:
     navigation = open_windows_old_confirmation()
 
     assert press(navigation, key) == navigation
@@ -188,7 +188,7 @@ def test_safe_mode_is_on_by_default() -> None:
     assert Navigation().settings.safe_mode
 
 
-def test_with_safe_mode_on_the_cursor_skips_the_risky_options_in_both_directions() -> None:
+def test_safe_mode_cursor_skips_risky_options() -> None:
     first = press_all(*CLEANUP_PATH, safe_mode=True)
     visited_down = [first.index]
     navigation = first
@@ -205,13 +205,13 @@ def test_with_safe_mode_on_the_cursor_skips_the_risky_options_in_both_directions
     assert len(set(visited_down)) == len(CLEANUP_MENU.items) - len(RISKY_OPTIONS)
 
 
-def test_with_safe_mode_off_the_cursor_reaches_windows_old() -> None:
+def test_cursor_reaches_windows_old() -> None:
     navigation = press_all(*CLEANUP_PATH, *[Key.DOWN] * WINDOWS_OLD_OPTION)
 
     assert navigation.index == WINDOWS_OLD_OPTION
 
 
-def test_a_blocked_option_does_nothing_even_if_the_state_points_at_it() -> None:
+def test_blocked_option_does_nothing() -> None:
     at_windows_old = replace(
         press_all(*CLEANUP_PATH, safe_mode=True), selected=(1, 0, WINDOWS_OLD_OPTION)
     )
@@ -219,13 +219,13 @@ def test_a_blocked_option_does_nothing_even_if_the_state_points_at_it() -> None:
     assert press(at_windows_old, Key.ENTER) == at_windows_old
 
 
-def test_safe_mode_does_not_block_the_harmless_actions() -> None:
+def test_safe_mode_allows_harmless_actions() -> None:
     navigation = press_all(*CLEANUP_PATH, Key.SPACE, Key.ENTER, Key.ENTER, safe_mode=True)
 
     assert navigation.running is not None
 
 
-def test_the_recycle_bin_requires_confirmation_even_with_safe_mode_on() -> None:
+def test_recycle_bin_always_asks() -> None:
     # Com o Modo seguro ligado, o cursor salta as opÃ§Ãµes arriscadas que vÃªm antes
     moves = RECYCLE_BIN_OPTION - len([i for i in RISKY_OPTIONS if i < RECYCLE_BIN_OPTION])
     navigation = press_all(*CLEANUP_PATH, *[Key.DOWN] * moves, Key.SPACE, Key.ENTER, safe_mode=True)
@@ -235,13 +235,13 @@ def test_the_recycle_bin_requires_confirmation_even_with_safe_mode_on() -> None:
     assert press(navigation, Key.ENTER).running is not None
 
 
-def test_the_recycle_bin_is_the_last_cleanup_so_it_also_empties_what_the_others_leave() -> None:
+def test_recycle_bin_is_the_last_cleanup() -> None:
     actions = [item.action for item in CLEANUP_MENU.items if item.action is not None]
 
     assert actions[-1] is empty_recycle_bin
 
 
-def test_with_safe_mode_off_windows_old_asks_for_confirmation() -> None:
+def test_windows_old_asks_for_confirmation() -> None:
     navigation = press_all(
         *CLEANUP_PATH, *[Key.DOWN] * WINDOWS_OLD_OPTION, Key.SPACE, Key.ENTER, safe_mode=False
     )
@@ -249,7 +249,7 @@ def test_with_safe_mode_off_windows_old_asks_for_confirmation() -> None:
     assert navigation.confirming
 
 
-def test_enter_on_the_safe_mode_setting_opens_the_on_and_off_options() -> None:
+def test_safe_mode_setting_opens_on_and_off() -> None:
     opened = press_all(*SETTINGS_PATH, safe_mode=True)
 
     options = press(opened, Key.ENTER)
@@ -258,7 +258,7 @@ def test_enter_on_the_safe_mode_setting_opens_the_on_and_off_options() -> None:
     assert options.settings.safe_mode
 
 
-def test_choosing_off_and_then_on_changes_safe_mode_and_returns_to_the_settings() -> None:
+def test_toggling_safe_mode_returns_to_settings() -> None:
     options = press(press_all(*SETTINGS_PATH, safe_mode=True), Key.ENTER)
 
     off = press(press(options, Key.DOWN), Key.ENTER)
@@ -270,7 +270,7 @@ def test_choosing_off_and_then_on_changes_safe_mode_and_returns_to_the_settings(
     assert on_again.menu is SETTINGS_MENU
 
 
-def test_opening_the_cleanup_menu_asks_for_the_estimates_and_ignores_keys_meanwhile() -> None:
+def test_cleanup_menu_estimates_before_keys() -> None:
     navigation = Navigation()
     for key in (*[Key.DOWN] * MAINTENANCE, Key.ENTER, Key.ENTER):
         navigation = press(navigation, key)
@@ -283,7 +283,7 @@ def test_opening_the_cleanup_menu_asks_for_the_estimates_and_ignores_keys_meanwh
     assert estimated.estimates == {"cleanup.caches": 5}
 
 
-def test_finishing_a_new_estimate_keeps_the_others() -> None:
+def test_new_estimate_keeps_the_others() -> None:
     navigation = finish_estimates(press_all(*CLEANUP_PATH), {"cleanup.caches": 5, "cleanup.x": 7})
 
     updated = finish_estimates(navigation, {"cleanup.caches": 0})
@@ -291,11 +291,12 @@ def test_finishing_a_new_estimate_keeps_the_others() -> None:
     assert updated.estimates == {"cleanup.caches": 0, "cleanup.x": 7}
 
 
-def test_after_an_action_estimates_are_refreshed_and_marks_cleared() -> None:
+def test_action_refreshes_its_estimates() -> None:
     finished = complete(open_temp_files_action(), Outcome(items=2, bytes_freed=100))
 
     updated = press(finished, Key.ENTER)
-    assert "cleanup.temp_and_caches" in updated.to_estimate
+    # A reciclagem volta sempre: há limpezas que enviam para lá o que apagam
+    assert updated.to_estimate == ("cleanup.temp_and_caches", "cleanup.recycle_bin")
     assert not updated.marked
 
 
@@ -304,7 +305,7 @@ def open_run_all(safe_mode: bool) -> Navigation:
 
 
 @pytest.mark.parametrize("safe_mode", [True, False])
-def test_running_all_cleanups_always_asks_for_confirmation(safe_mode: bool) -> None:
+def test_run_all_asks_for_confirmation(safe_mode: bool) -> None:
     navigation = open_run_all(safe_mode)
 
     assert navigation.confirming
@@ -312,14 +313,14 @@ def test_running_all_cleanups_always_asks_for_confirmation(safe_mode: bool) -> N
 
 
 @pytest.mark.parametrize("safe_mode", [True, False])
-def test_cancelling_the_confirmation_of_run_all_runs_nothing(safe_mode: bool) -> None:
+def test_cancelled_run_all_runs_nothing(safe_mode: bool) -> None:
     navigation = press(open_run_all(safe_mode), Key.BACK)
 
     assert not navigation.confirming
     assert navigation.running is None
 
 
-def test_confirming_run_all_starts_one_combined_action() -> None:
+def test_confirmed_run_all_is_one_action() -> None:
     navigation = press(open_run_all(safe_mode=False), Key.ENTER)
 
     assert navigation.running is not None
@@ -327,7 +328,7 @@ def test_confirming_run_all_starts_one_combined_action() -> None:
 
 
 @pytest.mark.parametrize("safe_mode", [True, False])
-def test_cleanup_runs_only_marked_actions_allowed_by_safe_mode(safe_mode: bool) -> None:
+def test_cleanup_runs_only_marked_and_allowed(safe_mode: bool) -> None:
     added = {"cleanup.recent_history", "cleanup.previous_windows", "cleanup.temp_and_caches"}
 
     def cleanup(_report: Report) -> Outcome:
@@ -349,7 +350,7 @@ def test_cleanup_runs_only_marked_actions_allowed_by_safe_mode(safe_mode: bool) 
     assert {row.label_key for row in running.running(lambda _: None).rows} == expected
 
 
-def test_submenu_selection_is_deferred_and_combined_with_other_cleanups() -> None:
+def test_submenu_selection_is_deferred() -> None:
     ran: list[str] = []
 
     def action(name: str) -> Action:
@@ -417,15 +418,18 @@ def test_fast_run_all_skips_the_slow_cleanups() -> None:
     assert ran == ["quick"]
 
 
-def test_after_run_all_every_estimate_is_calculated_again() -> None:
+def test_run_all_refreshes_what_it_cleaned() -> None:
     finished = complete(open_run_all(safe_mode=False), Outcome(items=0, bytes_freed=0))
 
-    assert len(press(finished, Key.ENTER).to_estimate) == sum(
-        item.estimate is not None for item in CLEANUP_MENU.items
-    )
+    # As caches de aplicações têm lista própria: sem nada escolhido lá dentro, não são limpas
+    assert set(press(finished, Key.ENTER).to_estimate) == {
+        item.label_key
+        for item in CLEANUP_MENU.items
+        if item.estimate is not None and item.label_key != "cleanup.caches"
+    }
 
 
-def test_safe_mode_blocks_a_risky_option_before_its_submenu_opens() -> None:
+def test_safe_mode_blocks_before_submenu() -> None:
     submenu = Menu("sub", (MenuItem("inside"),))
     navigation = Navigation(
         menus=(Menu("test", (MenuItem("risky", submenu, risky=True),)),),
@@ -448,7 +452,7 @@ def blocked_by_admin_menu(administrator: bool) -> Navigation:
     )
 
 
-def test_without_administrator_the_cursor_skips_what_needs_it_and_never_opens_a_result() -> None:
+def test_cursor_skips_admin_only_options() -> None:
     navigation = blocked_by_admin_menu(administrator=False)
 
     visited = [navigation.index]
@@ -460,7 +464,7 @@ def test_without_administrator_the_cursor_skips_what_needs_it_and_never_opens_a_
     assert press(replace(navigation, selected=(0, 1)), Key.ENTER).running is None
 
 
-def test_with_administrator_everything_can_be_selected() -> None:
+def test_admin_can_select_everything() -> None:
     navigation = blocked_by_admin_menu(administrator=True)
 
     assert press(navigation, Key.DOWN).index == 1
@@ -473,7 +477,7 @@ def instant_menu(outcome: Outcome) -> Navigation:
     )
 
 
-def test_an_instant_action_that_works_goes_straight_back_to_the_list() -> None:
+def test_instant_action_returns_to_list() -> None:
     running = press(instant_menu(Outcome(0, 0)), Key.ENTER)
     assert running.running is not None
 
@@ -483,7 +487,7 @@ def test_an_instant_action_that_works_goes_straight_back_to_the_list() -> None:
     assert done.outcome is None
 
 
-def test_an_instant_action_that_goes_wrong_shows_its_result() -> None:
+def test_failed_instant_action_shows_result() -> None:
     running = press(instant_menu(Outcome(0, 0)), Key.ENTER)
 
     done = complete(running, Outcome(0, 0, admin_required=("Example",)))
@@ -491,7 +495,7 @@ def test_an_instant_action_that_goes_wrong_shows_its_result() -> None:
     assert done.outcome is not None
 
 
-def test_a_menu_created_when_it_is_opened_is_loaded_on_every_entry() -> None:
+def test_dynamic_menu_reloads_on_every_entry() -> None:
     loaded: list[str] = []
 
     def loader() -> Menu:
@@ -525,7 +529,7 @@ def list_menu(*risky: bool) -> Navigation:
     return Navigation(menus=(MAIN_MENU, parent), selected=(0, 0), settings=settings)
 
 
-def test_with_safe_mode_on_the_cursor_skips_the_options_that_need_it_off() -> None:
+def test_cursor_skips_safe_mode_options() -> None:
     navigation = press(list_menu(False, True, True, False), Key.ENTER)
 
     visited = [navigation.index]
@@ -536,7 +540,7 @@ def test_with_safe_mode_on_the_cursor_skips_the_options_that_need_it_off() -> No
     assert visited == [0, 3, 0, 3, 0]
 
 
-def test_a_list_where_everything_needs_safe_mode_off_stays_closed_and_says_why() -> None:
+def test_fully_blocked_list_says_why() -> None:
     navigation = list_menu(True, True)
 
     opened = press(navigation, Key.ENTER)
@@ -552,7 +556,7 @@ def settings_at_restart(administrator: bool) -> Navigation:
     )
 
 
-def test_restart_as_administrator_is_offered_only_without_administrator() -> None:
+def test_admin_restart_only_without_admin() -> None:
     without = press(settings_at_restart(administrator=False), Key.ENTER)
     with_admin = settings_at_restart(administrator=True)
 
@@ -560,7 +564,7 @@ def test_restart_as_administrator_is_offered_only_without_administrator() -> Non
     assert press(with_admin, Key.ENTER) == with_admin
 
 
-def test_when_the_restart_goes_ahead_the_app_closes_without_a_result() -> None:
+def test_accepted_restart_closes_the_app() -> None:
     running = press(settings_at_restart(administrator=False), Key.ENTER)
 
     done = complete(running, Outcome(0, 0, quit_after=True))
@@ -570,7 +574,7 @@ def test_when_the_restart_goes_ahead_the_app_closes_without_a_result() -> None:
     assert done.outcome is None
 
 
-def test_when_the_user_declines_the_windows_prompt_a_notice_is_shown() -> None:
+def test_declined_prompt_shows_a_notice() -> None:
     running = press(settings_at_restart(administrator=False), Key.ENTER)
 
     done = complete(running, Outcome(0, 0, notice="notice.restart_cancelled"))
@@ -579,7 +583,7 @@ def test_when_the_user_declines_the_windows_prompt_a_notice_is_shown() -> None:
     assert done.notice == "notice.restart_cancelled"
 
 
-def test_after_an_uninstall_the_list_is_created_again_without_the_program() -> None:
+def test_uninstall_reloads_the_list() -> None:
     installed = ["Alpha", "Beta", "Gamma"]
 
     def program(name: str) -> MenuItem:
@@ -605,7 +609,7 @@ def test_after_an_uninstall_the_list_is_created_again_without_the_program() -> N
     assert back.item.label == "Gamma"
 
 
-def test_without_administrator_the_scheduled_tasks_cannot_even_be_opened() -> None:
+def test_scheduled_tasks_need_administrator() -> None:
     position = next(
         i for i, item in enumerate(PERFORMANCE_MENU.items) if item.label_key == "performance.tasks"
     )
@@ -616,12 +620,12 @@ def test_without_administrator_the_scheduled_tasks_cannot_even_be_opened() -> No
     assert press(navigation, Key.ENTER) == navigation
 
 
-def test_without_administrator_what_needs_it_is_not_shown_at_all() -> None:
+def test_admin_options_are_hidden() -> None:
     navigation = blocked_by_admin_menu(administrator=False)
 
     assert display_order(navigation) == [0, 2]
     assert display_order(press(navigation, Key.COLUMN_1)) == [0, 2]
 
 
-def test_with_administrator_what_needs_it_is_shown() -> None:
+def test_admin_options_are_shown() -> None:
     assert display_order(blocked_by_admin_menu(administrator=True)) == [0, 1, 2]

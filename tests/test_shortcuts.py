@@ -44,7 +44,7 @@ def report(label_key: str) -> Navigation:
     return complete(navigation, Outcome(0, 0, analysis=Analysis(())))
 
 
-def test_the_disk_report_opens_the_cleanup_menu_and_asks_for_its_estimates() -> None:
+def test_disk_report_opens_the_cleanup_menu() -> None:
     jumped = press(report("analysis.disk"), Key.LETTER_C)
 
     assert jumped.menu is CLEANUP_MENU
@@ -52,7 +52,7 @@ def test_the_disk_report_opens_the_cleanup_menu_and_asks_for_its_estimates() -> 
     assert jumped.estimating  # as estimativas calculam-se como ao abrir o menu à mão
 
 
-def test_going_back_from_a_shortcut_passes_through_every_menu_on_the_way() -> None:
+def test_back_from_shortcut_retraces_menus() -> None:
     jumped = finish_estimates(press(report("analysis.disk"), Key.LETTER_C), {})
 
     back_once = press(jumped, Key.BACK)
@@ -62,7 +62,7 @@ def test_going_back_from_a_shortcut_passes_through_every_menu_on_the_way() -> No
     assert back_twice.menu is MAIN_MENU
 
 
-def test_the_startup_report_opens_the_startup_programs() -> None:
+def test_startup_report_opens_startup_programs() -> None:
     startup = report("analysis.startup")
 
     jumped = press(startup, Key.LETTER_S)
@@ -72,7 +72,7 @@ def test_the_startup_report_opens_the_startup_programs() -> None:
     assert press(jumped, Key.BACK).menu is PERFORMANCE_MENU
 
 
-def test_the_programs_report_opens_the_updates_with_u_and_the_installed_programs_with_i() -> None:
+def test_programs_report_shortcuts_u_and_i() -> None:
     programs = report("analysis.programs")
 
     updates = press(programs, Key.LETTER_U)
@@ -85,11 +85,11 @@ def test_the_programs_report_opens_the_updates_with_u_and_the_installed_programs
 
 
 @pytest.mark.parametrize("area", ["analysis.stability", "analysis.network"])
-def test_the_stability_and_network_reports_open_the_repair_menu(area: str) -> None:
+def test_reports_open_the_repair_menu(area: str) -> None:
     assert press(report(area), Key.LETTER_R).menu is REPAIR_MENU
 
 
-def test_a_shortcut_to_a_menu_that_is_not_created_on_opening_does_not_show_the_loading() -> None:
+def test_static_menu_shortcut_has_no_loading() -> None:
     assert not loads_menu(report("analysis.disk"), Key.LETTER_C)
 
 
@@ -102,14 +102,14 @@ def test_a_shortcut_to_a_menu_that_is_not_created_on_opening_does_not_show_the_l
         ("analysis.programs", Key.LETTER_S),
     ],
 )
-def test_a_key_that_is_not_a_shortcut_of_the_report_does_nothing(area: str, key: Key) -> None:
+def test_unknown_shortcut_does_nothing(area: str, key: Key) -> None:
     shown = report(area)
 
     assert press(shown, key) == shown
     assert not loads_menu(shown, key)
 
 
-def test_enter_still_closes_the_report_of_an_area_that_has_shortcuts() -> None:
+def test_enter_closes_report_with_shortcuts() -> None:
     closed = press(report("analysis.programs"), Key.ENTER)
 
     assert closed.outcome is None and closed.menu is ANALYSIS_CHECKS_MENU
@@ -124,7 +124,7 @@ def _items_along(path: tuple[str, ...]) -> Iterator[MenuItem]:
         menu = item.submenu
 
 
-def test_every_shortcut_path_leads_through_existing_options_to_a_menu() -> None:
+def test_every_shortcut_path_leads_to_a_menu() -> None:
     shortcuts = [shortcut for item in ANALYSIS_CHECKS_MENU.items for shortcut in item.shortcuts]
 
     assert shortcuts

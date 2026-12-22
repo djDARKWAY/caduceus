@@ -2,11 +2,12 @@
 Navegação
 
 Lógica pura da navegação nos menus: dado o estado e uma tecla, devolve o novo estado. Um menu com
-estimativas (o da limpeza) calcula-as ao abrir e, depois de cada ação, só a dessa ação. Uma opção
-que exige um administrador que não há não aparece; uma bloqueada pelo Modo seguro, ou que não se
-aplica ao que o menu descreve, aparece mas o cursor salta-a. Com o resultado de uma ação no ecrã, só
-o ENTER faz alguma coisa (volta ao menu); com um pedido de confirmação, só o ENTER (confirma) e o
-BACKSPACE (cancela); com um aviso, só o BACKSPACE (volta). Depois de uma ação que muda a lista
+estimativas (o da limpeza) calcula-as ao abrir e, depois de cada ação, só as do que se limpou (e as
+que se calculam sempre). Uma opção que exige um administrador que não há não aparece; uma bloqueada
+pelo Modo seguro, ou que não se aplica ao que o menu descreve, aparece mas o cursor salta-a. Com o
+resultado de uma ação no ecrã, só o ENTER faz alguma coisa (volta ao menu); com um pedido de
+confirmação, só o ENTER (confirma) e o BACKSPACE (cancela); com um aviso, só o BACKSPACE (volta).
+Depois de uma ação que muda a lista
 (desinstalar um programa), a lista volta a criar-se quando o utilizador sai do resultado ou do
 aviso, mesmo que a ação esteja no submenu de uma linha da tabela (volta-se então à tabela, que
 mantém a ordenação de antes de se entrar na linha). Num relatório da análise, o D mostra o que mudou
@@ -584,12 +585,18 @@ def press(navigation: Navigation, key: Key) -> Navigation:
         if key is not Key.ENTER:
             return navigation
         if navigation.menu.defer_submenu_batches:
+            stale = tuple(
+                item.label_key
+                for item in navigation.menu.items
+                if item.estimate is not None
+                and (item.label_key in navigation.marked or item.always_estimate)
+            )
             return replace(
                 navigation,
                 outcome=None,
                 marked=frozenset(),
                 subselections={},
-                to_estimate=_estimable(navigation.menu),
+                to_estimate=stale,
             )
         # Só se volta a estimar o que acabou de ser limpo: o resto da tabela mantém-se
         item = navigation.item

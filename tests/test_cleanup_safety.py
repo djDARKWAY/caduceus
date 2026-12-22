@@ -37,7 +37,7 @@ def clean(locations: Sequence[Location], path: str) -> None:
     clean_locations([loc for loc in locations if loc.path == path], lambda _: None)
 
 
-def test_the_poetry_virtual_environments_survive_the_cache_cleanup(tmp_path: Path) -> None:
+def test_poetry_environments_survive(tmp_path: Path) -> None:
     cache = tmp_path / "pypoetry" / "Cache"
     environment = make_old_file(cache, r"virtualenvs\app-py3.12\Scripts\python.exe")
     download = make_old_file(cache, r"artifacts\package.whl")
@@ -48,7 +48,7 @@ def test_the_poetry_virtual_environments_survive_the_cache_cleanup(tmp_path: Pat
     assert not download.exists()
 
 
-def test_outlook_attachments_survive_the_internet_cache_cleanup(tmp_path: Path) -> None:
+def test_outlook_attachments_survive(tmp_path: Path) -> None:
     cache = tmp_path / "Microsoft" / "Windows" / "INetCache"
     attachment = make_old_file(cache, r"Content.Outlook\A1B2\contract.docx")
     cached = make_old_file(cache, r"IE\page.htm")
@@ -70,7 +70,7 @@ def only_dart(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("only_dart")
-def test_the_dart_cache_is_left_alone_while_there_are_global_tools(tmp_path: Path) -> None:
+def test_dart_cache_stays_with_global_tools(tmp_path: Path) -> None:
     cache = tmp_path / "Pub" / "Cache"
     files = [
         make_old_file(cache, r"bin\flutterfire.bat"),
@@ -85,7 +85,7 @@ def test_the_dart_cache_is_left_alone_while_there_are_global_tools(tmp_path: Pat
 
 
 @pytest.mark.usefixtures("only_dart")
-def test_the_dart_cache_is_cleaned_when_there_are_no_global_tools(tmp_path: Path) -> None:
+def test_dart_cache_goes_without_global_tools(tmp_path: Path) -> None:
     package = make_old_file(tmp_path / "Pub" / "Cache", r"hosted\pub.dev\dependency\lib.dart")
 
     developer_caches.clean_developer_caches(lambda _: None)
@@ -94,9 +94,7 @@ def test_the_dart_cache_is_cleaned_when_there_are_no_global_tools(tmp_path: Path
 
 
 @pytest.mark.parametrize("name", ["word.automaticDestinations-ms", "app.customDestinations-ms"])
-def test_no_jump_list_is_touched_because_the_pinned_items_live_in_them(
-    tmp_path: Path, name: str
-) -> None:
+def test_jump_lists_are_never_touched(tmp_path: Path, name: str) -> None:
     recent = tmp_path / "Microsoft" / "Windows" / "Recent"
     jump_list = make_old_file(recent, rf"AutomaticDestinations\{name}")
     shortcut = make_old_file(recent, "report.lnk")
@@ -129,9 +127,7 @@ _USER_DATA_BESIDE_THE_CACHES = (
 )
 
 
-def test_the_new_caches_are_removed_and_the_user_data_beside_them_is_not(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_new_caches_go_and_user_data_stays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "Profile"))
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
     monkeypatch.setattr(cleaner, "is_admin", lambda: True)

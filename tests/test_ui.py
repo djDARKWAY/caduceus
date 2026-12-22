@@ -71,7 +71,7 @@ def fictitious_lists(monkeypatch: pytest.MonkeyPatch) -> None:
         (3 * 1024**4, "3.0 TB"),
     ],
 )
-def test_sizes_are_shown_in_the_largest_fitting_unit(size: int, expected: str) -> None:
+def test_sizes_use_the_largest_fitting_unit(size: int, expected: str) -> None:
     assert format_size(size) == expected
 
 
@@ -79,13 +79,11 @@ def test_sizes_are_shown_in_the_largest_fitting_unit(size: int, expected: str) -
     ("estimate", "expected"),
     [(None, "—"), (0, "0 B"), (1536, "~1.5 KB"), (2 * 1024**3, "~2.0 GB")],
 )
-def test_the_estimated_gain_is_shown_as_approximate_or_unknown(
-    estimate: int | None, expected: str
-) -> None:
+def test_gain_shows_as_approximate_or_unknown(estimate: int | None, expected: str) -> None:
     assert format_estimate(estimate) == expected
 
 
-def test_an_option_blocked_by_safe_mode_is_shown_dimmed_even_when_selected() -> None:
+def test_blocked_option_is_dimmed_if_selected() -> None:
     texts = load_texts("en")
     item = PERFORMANCE_MENU.items[0]
 
@@ -93,7 +91,7 @@ def test_an_option_blocked_by_safe_mode_is_shown_dimmed_even_when_selected() -> 
     assert render._render_option(texts, item, True, Settings()).style == SELECTED_STYLE
 
 
-def test_an_option_created_at_runtime_shows_its_own_name() -> None:
+def test_runtime_option_shows_its_name() -> None:
     texts = load_texts("en")
     item = MenuItem("startup:run_user:Example", label="Example app")
 
@@ -105,9 +103,7 @@ def test_an_option_created_at_runtime_shows_its_own_name() -> None:
     ("count", "index", "expected"),
     [(5, 4, range(0, 5)), (30, 0, range(0, 10)), (30, 15, range(10, 20)), (30, 29, range(20, 30))],
 )
-def test_the_list_scrolls_to_keep_the_selected_row_visible(
-    count: int, index: int, expected: range
-) -> None:
+def test_list_scrolls_to_the_selected_row(count: int, index: int, expected: range) -> None:
     assert render._visible_rows(count, index) == expected
 
 
@@ -117,7 +113,7 @@ def screen_lines(navigation: Navigation, height: int = WINDOW_LINES) -> list[str
     return console.export_text().splitlines()
 
 
-def test_the_power_plan_option_shows_the_current_plan_beside_its_name(
+def test_power_plan_shows_the_current_plan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(power_plan, "_active_scheme", lambda: power_plan._BALANCED)
@@ -141,7 +137,7 @@ def test_the_power_plan_option_shows_the_current_plan_beside_its_name(
 
 
 @pytest.mark.parametrize("selected", [0, 12, 24])
-def test_the_run_all_options_stay_visible_while_only_the_table_scrolls(selected: int) -> None:
+def test_run_all_stays_visible_when_scrolling(selected: int) -> None:
     programs = Navigation(menus=(MAIN_MENU, updates_menu()), selected=(0, selected))
     cleanup = Navigation(menus=(MAIN_MENU, CLEANUP_MENU), selected=(0, selected % 5))
 
@@ -156,9 +152,7 @@ def test_the_run_all_options_stay_visible_while_only_the_table_scrolls(selected:
             assert any(text in line for line in lines)
 
 
-def test_the_pinned_options_come_after_the_last_row_of_the_table_and_the_cursor_reaches_them() -> (
-    None
-):
+def test_pinned_options_follow_the_table() -> None:
     programs = Navigation(menus=(MAIN_MENU, updates_menu()), selected=(0, 24))
     last_row = press(programs, Key.DOWN)
 
@@ -168,7 +162,7 @@ def test_the_pinned_options_come_after_the_last_row_of_the_table_and_the_cursor_
     assert not any("Program 00" in line for line in lines)
 
 
-def test_the_run_all_options_share_the_same_style_and_name_case() -> None:
+def test_run_all_options_share_one_style() -> None:
     texts = load_texts("en")
 
     assert render._pinned_style(False) == f"bold {ACCENT}"
@@ -176,7 +170,7 @@ def test_the_run_all_options_share_the_same_style_and_name_case() -> None:
         assert texts[key] == texts[key].upper()
 
 
-def test_cleanup_menu_shows_the_size_of_only_marked_actions() -> None:
+def test_only_marked_actions_show_their_size() -> None:
     navigation = Navigation(
         menus=(CLEANUP_MENU,),
         estimates={"cleanup.temp_and_caches": 5 * 1024**2, "cleanup.caches": 9 * 1024**2},
@@ -188,7 +182,7 @@ def test_cleanup_menu_shows_the_size_of_only_marked_actions() -> None:
     assert any("[x] Clean Windows temp" in line for line in lines)
 
 
-def test_the_drive_table_shows_media_type_size_and_free_space(
+def test_drive_table_shows_type_size_and_free(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     drive = Drive("C", "Windows", "drive0", "SSD", 2 * 1024**3, 1024**3)
@@ -204,7 +198,7 @@ def test_the_drive_table_shows_media_type_size_and_free_space(
     assert "SSD" in row and "1.0 GB" in row and "~" not in row
 
 
-def test_restart_as_administrator_is_shown_only_without_administrator() -> None:
+def test_admin_restart_hidden_for_admin() -> None:
     def settings(administrator: bool) -> str:
         navigation = Navigation(
             menus=(MAIN_MENU, SETTINGS_MENU), selected=(2, 0), administrator=administrator
@@ -218,7 +212,7 @@ def test_restart_as_administrator_is_shown_only_without_administrator() -> None:
     assert "Restart as administrator" not in with_admin
 
 
-def test_a_text_cell_without_a_translation_is_shown_as_it_is() -> None:
+def test_untranslated_cell_is_shown_as_is() -> None:
     items = (MenuItem("store.item", label="Some App", cells=("0.20.65.0",)),)
     table = Menu("programs.title", items, (("programs.column.version", 14),))
 
@@ -227,14 +221,14 @@ def test_a_text_cell_without_a_translation_is_shown_as_it_is() -> None:
     assert any("Some App" in line and "0.20.65.0" in line for line in lines)
 
 
-def test_the_sort_key_appears_in_the_controls_of_the_tables_only() -> None:
+def test_sort_key_shown_only_in_tables() -> None:
     programs = Navigation(menus=(MAIN_MENU, programs_menu()), selected=(0, 0))
 
     assert "1-3 Sort" in screen_lines(programs)[-2]
     assert "Sort" not in screen_lines(Navigation())[-2]
 
 
-def test_the_sorted_column_shows_the_direction_in_its_title() -> None:
+def test_sorted_column_shows_direction() -> None:
     programs = Navigation(menus=(MAIN_MENU, programs_menu()), selected=(0, 0))
     by_size = press(press(programs, Key.COLUMN_3), Key.COLUMN_3)
 
@@ -242,7 +236,7 @@ def test_the_sorted_column_shows_the_direction_in_its_title() -> None:
     assert not any("▲" in line or "▼" in line for line in screen_lines(programs))
 
 
-def test_the_controls_stay_above_a_free_last_line_whatever_the_screen_shows() -> None:
+def test_controls_leave_the_last_line_free() -> None:
     main_menu = Navigation()
     startup_list = Navigation(menus=(MAIN_MENU, startup_menu()), selected=(0, 0))
     scrolled = replace(startup_list, selected=(0, len(startup_list.menu.items) - 1))
@@ -256,7 +250,7 @@ def test_the_controls_stay_above_a_free_last_line_whatever_the_screen_shows() ->
         assert len(lines) == WINDOW_LINES
 
 
-def test_an_area_report_shows_its_state_and_reference_without_side_notes() -> None:
+def test_area_report_shows_state_and_reference() -> None:
     analysis = Analysis(
         (
             Finding(
@@ -297,7 +291,7 @@ def test_an_area_report_shows_its_state_and_reference_without_side_notes() -> No
     assert len(lines) == WINDOW_LINES
 
 
-def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_area() -> None:
+def test_analysis_offers_three_modes() -> None:
     assert [item.label_key for item in ANALYSIS_MENU.items] == [
         "analysis.one_by_one",
         "analysis.quick",
@@ -319,7 +313,7 @@ def test_pc_analysis_offers_one_by_one_quick_and_full_and_one_by_one_has_every_a
     assert ANALYSIS_MENU.items[-1].action is not None
 
 
-def test_report_details_are_indented_and_stay_under_their_check() -> None:
+def test_report_details_stay_under_their_check() -> None:
     analysis = Analysis(
         grouped(
             [Finding("analysis.stability.crashes", "analysis.count", Status.OK, {"count": "2"})]
@@ -346,7 +340,7 @@ def test_report_details_are_indented_and_stay_under_their_check() -> None:
     assert "Blue screens" in lines[crashes + 2]
 
 
-def test_full_report_sorts_across_areas_shows_reference_and_scrolls_to_the_last_check() -> None:
+def test_full_report_sorts_across_areas() -> None:
     regular = Analysis(
         tuple(
             Finding(
@@ -392,7 +386,7 @@ def test_full_report_sorts_across_areas_shows_reference_and_scrolls_to_the_last_
     assert press(report, Key.ENTER).outcome is None
 
 
-def test_an_area_with_shortcuts_shows_their_keys_in_the_controls_and_the_others_do_not() -> None:
+def test_shortcut_keys_show_only_when_present() -> None:
     programs = next(i for i in ANALYSIS_CHECKS_MENU.items if i.label_key == "analysis.programs")
     memory = next(i for i in ANALYSIS_CHECKS_MENU.items if i.label_key == "analysis.memory")
     report = Outcome(0, 0, analysis=Analysis(()))
@@ -411,15 +405,13 @@ def test_an_area_with_shortcuts_shows_their_keys_in_the_controls_and_the_others_
 @pytest.mark.parametrize(
     ("need", "expected"), [(AdminNeed.ALL, WARNING), (AdminNeed.SOME, ""), (None, "")]
 )
-def test_only_the_options_that_fully_need_administrator_are_highlighted(
-    need: AdminNeed | None, expected: str
-) -> None:
+def test_only_admin_only_options_are_marked(need: AdminNeed | None, expected: str) -> None:
     item = MenuItem("option", admin=need)
 
     assert render._render_option(load_texts("en"), item, False, Settings()).style == expected
 
 
-def test_an_option_that_opens_a_list_shows_an_arrow_instead_of_a_gain() -> None:
+def test_list_option_shows_an_arrow() -> None:
     menu = Menu(
         "cleanup.title",
         (

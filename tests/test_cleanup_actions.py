@@ -23,7 +23,7 @@ def make_file(root: Path, name: str, content: bytes = b"test") -> Path:
     return path
 
 
-def test_system_cache_estimate_includes_delivery_optimization_and_old_wer_reports(
+def test_estimate_includes_delivery_and_wer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     windows, user, machine = (tmp_path / name for name in ("Windows", "Local", "ProgramData"))
@@ -54,9 +54,7 @@ def test_system_cache_estimate_includes_delivery_optimization_and_old_wer_report
     assert fresh_report.exists() and other.exists()
 
 
-def test_system_crash_dumps_are_left_alone_without_administrator(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_crash_dumps_need_administrator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WINDIR", str(tmp_path / "windows"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
     monkeypatch.setenv("TEMP", str(tmp_path / "temp"))
@@ -74,9 +72,7 @@ def test_system_crash_dumps_are_left_alone_without_administrator(
     assert not app_dump.exists()  # os despejos das aplicações não exigem administrador
 
 
-def test_system_crash_dumps_are_estimated_and_removed_without_touching_other_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_crash_dumps_are_removed_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WINDIR", str(tmp_path))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
     monkeypatch.setenv("TEMP", str(tmp_path / "temp"))
@@ -95,9 +91,7 @@ def test_system_crash_dumps_are_estimated_and_removed_without_touching_other_fil
     assert other.exists()
 
 
-def test_temporary_files_and_logs_are_cleaned_in_one_go_each_by_its_own_age(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_temp_and_logs_each_keep_their_age(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WINDIR", str(tmp_path / "windows"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
     monkeypatch.setenv("TEMP", str(tmp_path / "temp"))
@@ -132,7 +126,7 @@ def test_temporary_files_and_logs_are_cleaned_in_one_go_each_by_its_own_age(
     }
 
 
-def test_system_caches_also_clean_the_defender_and_font_caches_but_never_the_quarantine(
+def test_defender_cache_goes_but_not_quarantine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     windows, user, machine = (tmp_path / name for name in ("Windows", "Local", "ProgramData"))
@@ -159,7 +153,7 @@ def test_system_caches_also_clean_the_defender_and_font_caches_but_never_the_qua
     }
 
 
-def test_previous_windows_cleanup_runs_both_cleanups_and_adds_up_their_results(
+def test_previous_windows_adds_both_results(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     leftovers = Outcome(2, 8, rows=(Row("category.leftovers", 2, 8),))
@@ -173,7 +167,7 @@ def test_previous_windows_cleanup_runs_both_cleanups_and_adds_up_their_results(
     assert [row.label_key for row in outcome.rows] == ["category.windows_old", "category.leftovers"]
 
 
-def test_previous_windows_cleanup_deletes_nothing_while_windows_setup_is_running(
+def test_running_setup_blocks_the_cleanup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     running = Outcome(0, 0, failures=("setup",), notice="cleanup.install_leftovers.setup_running")
@@ -190,7 +184,7 @@ def test_previous_windows_cleanup_deletes_nothing_while_windows_setup_is_running
 @pytest.mark.parametrize(
     ("old", "leftovers", "expected"), [(5, 3, 8), (None, 3, None), (5, None, None), (0, 0, 0)]
 )
-def test_previous_windows_estimate_adds_both_and_is_unknown_if_either_is(
+def test_unknown_part_makes_estimate_unknown(
     monkeypatch: pytest.MonkeyPatch, old: int | None, leftovers: int | None, expected: int | None
 ) -> None:
     monkeypatch.setattr(previous_windows, "estimate_windows_old", lambda: old)
@@ -199,7 +193,7 @@ def test_previous_windows_estimate_adds_both_and_is_unknown_if_either_is(
     assert previous_windows.estimate_previous_windows() == expected
 
 
-def test_old_setup_cleanup_only_deletes_the_two_named_system_drive_folders(
+def test_old_setup_deletes_only_two_folders(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SystemDrive", str(tmp_path))
@@ -220,7 +214,7 @@ def test_old_setup_cleanup_only_deletes_the_two_named_system_drive_folders(
 
 
 @pytest.mark.parametrize("administrator", [False, True])
-def test_old_setup_cleanup_leaves_files_if_setup_is_running_or_administrator_is_missing(
+def test_old_setup_needs_admin_and_no_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, administrator: bool
 ) -> None:
     monkeypatch.setenv("SystemDrive", str(tmp_path))
@@ -235,7 +229,7 @@ def test_old_setup_cleanup_leaves_files_if_setup_is_running_or_administrator_is_
     assert outcome.failures == ((str(setup.parent),) if administrator else ())
 
 
-def test_recent_history_counts_shortcuts_and_run_commands_separately(
+def test_recent_history_counts_separately(
     tmp_path: Path, test_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path))

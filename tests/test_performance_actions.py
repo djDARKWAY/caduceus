@@ -18,7 +18,7 @@ def performance_option(key: str) -> Navigation:
 
 
 @pytest.mark.parametrize("existing", ["original", "copy", "missing"])
-def test_high_performance_is_only_duplicated_if_neither_scheme_exists(
+def test_high_performance_duplicated_only_once(
     monkeypatch: pytest.MonkeyPatch, existing: str
 ) -> None:
     schemes = {"original": power_plan._HIGH, "copy": power_plan._HIGH_COPY}
@@ -44,7 +44,7 @@ def test_high_performance_is_only_duplicated_if_neither_scheme_exists(
     assert not outcome.failures
 
 
-def test_the_power_plan_opens_a_menu_where_either_plan_can_be_chosen_in_basic_mode(
+def test_power_plan_offers_both_plans(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     active = power_plan._HIGH_COPY
@@ -77,7 +77,7 @@ def test_the_power_plan_opens_a_menu_where_either_plan_can_be_chosen_in_basic_mo
     assert parent.item.value() == "performance.power_plan.balanced"
 
 
-def test_a_plan_other_than_balanced_or_high_is_shown_as_other(
+def test_other_plan_is_shown_as_other(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(power_plan, "_active_scheme", lambda: UUID(int=1))
@@ -85,7 +85,7 @@ def test_a_plan_other_than_balanced_or_high_is_shown_as_other(
     assert power_plan.active_plan() == "performance.power_plan.other"
 
 
-def test_nothing_is_freed_before_the_user_marks_it_and_confirms(
+def test_nothing_is_freed_without_confirmation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     measurements = iter((2 * 1024**2, 10 * 1024**2))
@@ -108,7 +108,7 @@ def test_nothing_is_freed_before_the_user_marks_it_and_confirms(
     assert done.outcome.bytes_freed == 8 * 1024**2
 
 
-def test_standby_memory_without_administrator_does_not_touch_memory(
+def test_standby_memory_needs_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def unexpected_purge() -> bool:
@@ -120,7 +120,7 @@ def test_standby_memory_without_administrator_does_not_touch_memory(
     assert free_standby.free_standby_memory(lambda _: None).admin_required
 
 
-def test_optimize_drives_loads_a_table_and_keeps_unknown_drives_inactive(
+def test_unknown_drives_stay_inactive(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     output = """[
@@ -176,7 +176,7 @@ function Optimize-Volume {
         ("HDD", 3, "different-volume", None),
     ],
 )
-def test_the_optimizer_rechecks_media_and_identity_before_running_an_operation(
+def test_optimizer_rechecks_the_drive(
     monkeypatch: pytest.MonkeyPatch,
     media: str,
     current_media: int,

@@ -7,7 +7,7 @@ from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.free_space import docker_cleanup as docker
 
 
-def test_unused_images_keep_local_recent_and_container_images(
+def test_unused_images_keep_recent_and_used(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
@@ -54,7 +54,7 @@ def test_unused_images_keep_local_recent_and_container_images(
     ]
 
 
-def test_build_cache_filters_are_applied_to_estimate_and_cleanup(
+def test_cache_filters_apply_to_both_steps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     commands: list[list[str]] = []
@@ -77,7 +77,7 @@ def test_build_cache_filters_are_applied_to_estimate_and_cleanup(
         assert {"until=720h", "type!=exec.cachemount", "inuse=false", "shared=false"} <= set(args)
 
 
-def test_docker_cleanup_runs_both_parts_even_when_one_fails(
+def test_docker_parts_run_even_if_one_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(docker, "estimate_docker_images", lambda: None)

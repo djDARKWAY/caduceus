@@ -35,7 +35,7 @@ class FakeResult:
         self.returncode = returncode
 
 
-def test_tasks_are_listed_by_name_with_their_trigger_and_state() -> None:
+def test_tasks_listed_with_trigger_and_state() -> None:
     tasks = parse_tasks(OUTPUT, {})
 
     assert [task.name for task in tasks] == ["AcPower", "ZTool"]
@@ -49,14 +49,14 @@ def test_an_unreadable_task_list_gives_no_tasks(output: str) -> None:
     assert parse_tasks(output, {}) == []
 
 
-def test_only_updater_tasks_can_be_switched_off_with_safe_mode_on() -> None:
+def test_safe_mode_allows_only_updater_tasks() -> None:
     assert not TaskEntry(
         "GoogleUpdateTaskMachine", "\\", "", "logon", True, None
     ).needs_safe_mode_off
     assert make_entry("VpnClientStart").needs_safe_mode_off
 
 
-def test_switching_a_task_off_without_administrator_asks_for_it_and_changes_nothing(
+def test_task_change_needs_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse_to_run(*_args: object, **_kwargs: object) -> FakeResult:
@@ -72,7 +72,7 @@ def test_switching_a_task_off_without_administrator_asks_for_it_and_changes_noth
     assert entry.enabled
 
 
-def test_switching_a_task_off_disables_it_and_switching_it_on_enables_it(
+def test_task_can_be_disabled_and_enabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     commands: list[list[str]] = []
@@ -96,7 +96,7 @@ def test_switching_a_task_off_disables_it_and_switching_it_on_enables_it(
     ]
 
 
-def test_a_task_that_windows_refuses_to_change_is_reported_and_keeps_its_state(
+def test_refused_task_change_is_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(scheduled_tasks, "is_admin", lambda: True)

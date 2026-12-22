@@ -18,7 +18,7 @@ def clean_found(*known: cleaner.Location) -> None:
     cleaner.clean_locations(found_caches.structural_cache_locations(known), lambda _: None)
 
 
-def test_a_chromium_app_loses_its_caches_and_logs_but_keeps_its_data() -> None:
+def test_chromium_app_keeps_its_data() -> None:
     roaming, local = Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"])
     app = roaming / "Any App"
     disposable = [
@@ -45,7 +45,7 @@ def test_a_chromium_app_loses_its_caches_and_logs_but_keeps_its_data() -> None:
     assert all(file.exists() for file in kept)
 
 
-def test_folders_another_cleanup_already_covers_are_not_listed_again() -> None:
+def test_covered_folders_are_not_listed_again() -> None:
     app = Path(os.environ["APPDATA"]) / "Listed App"
     make_old_file(app, r"GPUCache\index")
 
@@ -56,7 +56,7 @@ def test_folders_another_cleanup_already_covers_are_not_listed_again() -> None:
     assert not [location for location in listed if location.pattern == "GPUCache"]
 
 
-def test_an_unreal_game_keeps_its_saves_and_settings() -> None:
+def test_unreal_game_keeps_saves_and_settings() -> None:
     local = Path(os.environ["LOCALAPPDATA"])
     saved = local / "Game" / "Saved"
     disposable = [make_old_file(saved, name) for name in (r"Logs\game.log", "pso.ushaderprecache")]

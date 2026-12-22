@@ -28,16 +28,14 @@ def test_ctrl_c_quits_the_application(monkeypatch: pytest.MonkeyPatch, char: str
 
 
 @pytest.mark.parametrize("number", range(1, 10))
-def test_the_digits_from_1_to_9_choose_the_columns_counted_from_zero(
-    monkeypatch: pytest.MonkeyPatch, number: int
-) -> None:
+def test_digits_choose_columns_from_zero(monkeypatch: pytest.MonkeyPatch, number: int) -> None:
     key = press(monkeypatch, str(number))
 
     assert key is Key[f"COLUMN_{number}"]
     assert key.column == number - 1
 
 
-def test_only_the_digits_from_1_to_9_are_column_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_digits_1_to_9_are_column_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     assert press(monkeypatch, "0") is Key.OTHER
     assert Key.ENTER.column is None
     assert Key.OTHER.column is None
@@ -49,9 +47,7 @@ def test_unknown_keys_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("letter", ["c", "d", "e", "i", "r", "s", "u"])
-def test_the_shortcut_letters_work_in_lower_and_upper_case(
-    monkeypatch: pytest.MonkeyPatch, letter: str
-) -> None:
+def test_shortcut_letters_ignore_case(monkeypatch: pytest.MonkeyPatch, letter: str) -> None:
     expected = Key[f"LETTER_{letter.upper()}"]
 
     assert press(monkeypatch, letter) is expected

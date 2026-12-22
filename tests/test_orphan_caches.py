@@ -9,7 +9,7 @@ from caduceus.maintenance.free_space import cleaner
 from caduceus.maintenance.free_space import orphan_caches as orphan
 
 
-def test_orphan_evidence_is_rechecked_before_only_known_caches_are_deleted(
+def test_orphan_evidence_is_rechecked(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

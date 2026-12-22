@@ -9,7 +9,7 @@ import pytest
 from caduceus.maintenance.free_space import personal_files
 
 
-def test_hidden_system_drive_root_does_not_exclude_personal_folders(
+def test_hidden_drive_root_keeps_personal_dirs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     drive = Path("C:/")
@@ -58,7 +58,7 @@ def personal_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def test_copies_with_the_same_name_keep_the_original(personal_root: Path) -> None:
+def test_copy_with_same_name_keeps_original(personal_root: Path) -> None:
     other = personal_root / "album"
     other.mkdir()
     original = personal_root / "photo.jpg"
@@ -88,9 +88,7 @@ def test_copies_with_the_same_name_keep_the_original(personal_root: Path) -> Non
         ("Accessory.bin", "new/Accessory.bin"),
     ],
 )
-def test_files_that_only_share_bytes_are_not_duplicates(
-    personal_root: Path, first: str, second: str
-) -> None:
+def test_shared_bytes_are_not_duplicates(personal_root: Path, first: str, second: str) -> None:
     for name in (first, second):
         path = personal_root / name
         path.parent.mkdir(exist_ok=True)
@@ -134,7 +132,7 @@ def test_alternate_data_streams_are_preserved(personal_root: Path) -> None:
     assert stream.read_bytes() == b"unique"
 
 
-def test_only_the_top_folder_of_an_empty_chain_is_listed_and_removed(personal_root: Path) -> None:
+def test_only_top_of_empty_chain_is_listed(personal_root: Path) -> None:
     chain = personal_root / "a" / "b" / "c"
     chain.mkdir(parents=True)
     changed = personal_root / "changed" / "inside"
@@ -151,7 +149,7 @@ def test_only_the_top_folder_of_an_empty_chain_is_listed_and_removed(personal_ro
     assert personal_root.is_dir()
 
 
-def test_empty_folders_inside_an_installed_program_are_part_of_it(
+def test_program_empty_folders_are_kept(
     personal_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     programs = personal_root / "Program Files"
@@ -169,7 +167,7 @@ def test_empty_folders_inside_an_installed_program_are_part_of_it(
     assert set(found) == {programs / "Vendor" / "Removed", programs / "Gone"}
 
 
-def test_folder_already_removed_by_another_cleanup_is_not_a_failure(personal_root: Path) -> None:
+def test_already_removed_folder_is_not_failure(personal_root: Path) -> None:
     folder = personal_root / "folder"
     folder.mkdir()
     found = personal_files.find_empty_folders([personal_root])
@@ -180,7 +178,7 @@ def test_folder_already_removed_by_another_cleanup_is_not_a_failure(personal_roo
     assert outcome.items == 0 and not outcome.failures
 
 
-def test_empty_folder_with_new_data_stream_is_preserved(personal_root: Path) -> None:
+def test_new_data_stream_keeps_folder(personal_root: Path) -> None:
     folder = personal_root / "folder"
     folder.mkdir()
     found = personal_files.find_empty_folders([personal_root])
@@ -200,7 +198,7 @@ def make_old(*folders: Path) -> None:
         os.utime(folder, (old, old))
 
 
-def test_old_empty_application_folders_are_listed_at_any_depth_and_removed(
+def test_old_empty_app_folders_are_removed(
     personal_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("USERPROFILE", str(personal_root))

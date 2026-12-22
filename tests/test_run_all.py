@@ -2,7 +2,7 @@ from caduceus.maintenance.actions import Outcome, Report, Row, Step
 from caduceus.maintenance.free_space.run_all import run_all
 
 
-def test_every_action_runs_in_order_and_the_outcome_has_one_row_each() -> None:
+def test_actions_run_in_order_one_row_each() -> None:
     order: list[str] = []
 
     def first(_report: Report) -> Outcome:
@@ -24,7 +24,7 @@ def test_every_action_runs_in_order_and_the_outcome_has_one_row_each() -> None:
     )
 
 
-def test_each_action_fills_its_own_part_of_the_progress_of_the_whole_sequence() -> None:
+def test_each_action_fills_its_progress_part() -> None:
     def halves(report: Report) -> Outcome:
         report(Step("s", 0, 2))
         report(Step("s", 1, 2))

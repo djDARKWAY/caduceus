@@ -31,7 +31,7 @@ def run_with(monkeypatch: pytest.MonkeyPatch, succeeds: bool) -> list[str]:
     return commands
 
 
-def test_store_apps_are_listed_by_name_and_unsafe_package_names_are_ignored() -> None:
+def test_store_apps_skip_unsafe_package_names() -> None:
     assert [app.name for app in parse_store_apps(OUTPUT)] == ["Alpha.App", "Zeta.App"]
 
 
@@ -40,7 +40,7 @@ def test_an_unreadable_store_list_gives_no_apps(output: str) -> None:
     assert parse_store_apps(output) == []
 
 
-def test_repairing_registers_the_app_again_without_resetting_it(
+def test_repair_registers_without_resetting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     commands = run_with(monkeypatch, succeeds=True)
@@ -62,7 +62,7 @@ def test_resetting_runs_the_reset_of_that_package(monkeypatch: pytest.MonkeyPatc
     assert outcome.rows[0].label_key == "category.reset_app"
 
 
-def test_an_app_windows_could_not_repair_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_failed_app_repair_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     run_with(monkeypatch, succeeds=False)
 
     outcome = repair_store_app(APP)(lambda _: None)

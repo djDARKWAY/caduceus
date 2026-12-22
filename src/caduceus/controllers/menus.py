@@ -224,6 +224,7 @@ CLEANUP_MENU = Menu(
             description_key="cleanup.recycle_bin.description",
             seconds=10,
             estimate=estimate_recycle_bin,
+            always_estimate=True,  # as pastas desconhecidas apagam para a reciclagem
         ),
         MenuItem(
             "cleanup.selected",

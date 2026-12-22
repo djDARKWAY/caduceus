@@ -49,7 +49,7 @@ def entry(source: StartupSource = StartupSource.RUN_USER, name: str = "Example")
         ("just words", None),
     ],
 )
-def test_the_executable_is_read_from_the_startup_command(
+def test_executable_is_read_from_command(
     command: str, expected: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SystemRoot", r"C:\Windows")
@@ -59,14 +59,14 @@ def test_the_executable_is_read_from_the_startup_command(
     assert executable_of(command) == expected
 
 
-def test_a_program_that_is_running_reports_its_memory() -> None:
+def test_running_program_reports_memory() -> None:
     running = {r"c:\apps\app.exe": 50 * MB, r"c:\apps\other.exe": 9 * MB}
 
     assert memory_of(r'"C:\Apps\App.exe" --minimized', running) == 50 * MB
     assert memory_of(r"C:\Apps\missing.exe", running) is None
 
 
-def test_a_squirrel_updater_reports_the_memory_of_the_app_it_starts() -> None:
+def test_squirrel_updater_reports_app_memory() -> None:
     running = {
         r"c:\users\me\appdata\local\discord\app-1.0\discord.exe": 700 * MB,
         r"c:\users\me\appdata\local\discord\app-1.0\helper.exe": 100 * MB,
@@ -77,7 +77,7 @@ def test_a_squirrel_updater_reports_the_memory_of_the_app_it_starts() -> None:
     assert memory_of(command, running) == 800 * MB
 
 
-def test_only_the_squirrel_updater_is_matched_by_folder() -> None:
+def test_only_squirrel_matches_by_folder() -> None:
     running = {r"c:\apps\tool\inner\worker.exe": 40 * MB}
 
     assert memory_of(r"C:\Apps\Tool\launcher.exe", running) is None
@@ -101,16 +101,16 @@ def test_the_impact_grows_with_the_memory_in_use(memory: int | None, expected: s
         (b"\x07\x00\x00\x00" + bytes(8), False),
     ],
 )
-def test_the_windows_startup_state_is_read_from_its_first_byte(data: bytes, expected: bool) -> None:
+def test_startup_state_is_read_from_first_byte(data: bytes, expected: bool) -> None:
     assert parse_enabled(data) is expected
 
 
 @pytest.mark.usefixtures("sandboxed_registry")
-def test_a_program_without_a_saved_decision_is_enabled() -> None:
+def test_undecided_program_is_enabled() -> None:
     assert is_enabled(entry())
 
 
-def test_disabling_and_enabling_a_program_round_trips_in_the_windows_format(
+def test_toggle_round_trips_windows_format(
     sandboxed_registry: str,
 ) -> None:
     example = entry()
@@ -128,7 +128,7 @@ def test_disabling_and_enabling_a_program_round_trips_in_the_windows_format(
 
 
 @pytest.mark.usefixtures("sandboxed_registry")
-def test_toggling_a_program_flips_its_state_and_reports_nothing_wrong() -> None:
+def test_toggling_a_program_flips_its_state() -> None:
     example = entry()
 
     first = toggle_startup(example)(lambda _: None)
@@ -142,7 +142,7 @@ def test_toggling_a_program_flips_its_state_and_reports_nothing_wrong() -> None:
 
 
 @pytest.mark.usefixtures("sandboxed_registry")
-def test_a_program_for_all_users_asks_for_administrator_and_changes_nothing(
+def test_machine_program_needs_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(startup_programs, "is_admin", lambda: False)
@@ -154,7 +154,7 @@ def test_a_program_for_all_users_asks_for_administrator_and_changes_nothing(
     assert is_enabled(machine)
 
 
-def test_startup_programs_come_from_the_run_keys_and_the_startup_folders_sorted_by_name(
+def test_startup_programs_from_keys_and_folders(
     sandboxed_registry: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_path = rf"{sandboxed_registry}\Run"
@@ -186,7 +186,7 @@ def test_startup_programs_come_from_the_run_keys_and_the_startup_folders_sorted_
     assert entries[2].source is StartupSource.FOLDER_USER
 
 
-def test_the_memory_of_the_running_programs_includes_this_one() -> None:
+def test_running_memory_includes_this_process() -> None:
     assert os.path.normcase(sys.executable) in memory_by_executable()
 
 
@@ -219,7 +219,7 @@ def sandboxed_services(test_key: str, monkeypatch: pytest.MonkeyPatch) -> str:
     return test_key
 
 
-def test_only_third_party_services_that_start_automatically_are_listed(
+def test_only_third_party_auto_services_listed(
     sandboxed_services: str,
 ) -> None:
     add_service(sandboxed_services, "Automatic")
@@ -235,7 +235,7 @@ def test_only_third_party_services_that_start_automatically_are_listed(
     assert entries[0].needs_admin
 
 
-def test_a_service_switched_off_goes_to_manual_and_can_be_switched_on_again(
+def test_disabled_service_goes_to_manual(
     sandboxed_services: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     add_service(sandboxed_services, "Automatic", DelayedAutostart=1)
@@ -262,20 +262,20 @@ def test_a_service_switched_off_goes_to_manual_and_can_be_switched_on_again(
             winreg.QueryValueEx(key, "CaduceusDisabledStartup")
 
 
-def test_a_program_is_shown_by_the_name_in_its_file_properties() -> None:
+def test_program_uses_its_file_property_name() -> None:
     command = f'"{sys.executable}" --minimized'
 
     assert startup_programs._readable_label(command, "technical_name") != "technical_name"
     assert startup_programs._readable_label("not a program", "technical_name") == "technical_name"
 
 
-def test_the_squirrel_updater_keeps_the_technical_name_because_every_app_calls_it_update() -> None:
+def test_squirrel_keeps_its_technical_name() -> None:
     command = r'"C:\Users\me\AppData\Local\Discord\Update.exe" --processStart Discord.exe'
 
     assert startup_programs._readable_label(command, "Discord") == "Discord"
 
 
-def test_a_file_without_properties_has_no_readable_name(tmp_path: Path) -> None:
+def test_file_without_properties_has_no_name(tmp_path: Path) -> None:
     empty = tmp_path / "empty.exe"
     empty.write_bytes(b"")
 
@@ -283,7 +283,7 @@ def test_a_file_without_properties_has_no_readable_name(tmp_path: Path) -> None:
     assert describe(str(tmp_path / "missing.exe")).name is None
 
 
-def test_microsoft_files_are_recognised_by_their_manufacturer() -> None:
+def test_microsoft_files_are_recognised() -> None:
     windows_tool = os.path.expandvars(r"%WINDIR%\System32\cmd.exe")
 
     assert describe(windows_tool).from_microsoft
@@ -302,7 +302,7 @@ def test_microsoft_files_are_recognised_by_their_manufacturer() -> None:
         (StartupSource.RUN_MACHINE, "Norton 360", False),
     ],
 )
-def test_only_the_delicate_services_need_safe_mode_off(
+def test_only_delicate_services_need_unsafe(
     source: StartupSource, label: str, expected: bool
 ) -> None:
     item = StartupEntry(label, label, r"C:pp.exe", source, None)

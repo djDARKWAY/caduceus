@@ -10,7 +10,7 @@ from caduceus.controllers import app
 from caduceus.ui import window
 
 
-def test_direct_python_launch_prepares_the_project_before_opening_the_menu(
+def test_direct_launch_prepares_the_project(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["caduceus"])
@@ -27,7 +27,7 @@ def test_direct_python_launch_prepares_the_project_before_opening_the_menu(
     assert calls[0][-2:] == ["-File", str(Path(__file__).resolve().parents[1] / "start.ps1")]
 
 
-def test_prepared_launch_opens_the_menu_without_syncing_again(
+def test_prepared_launch_does_not_sync_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["caduceus", "--prepared"])
@@ -45,7 +45,7 @@ def test_prepared_launch_opens_the_menu_without_syncing_again(
     assert calls == ["menu"]
 
 
-def test_prepared_launch_passes_the_available_release_to_the_menu(
+def test_prepared_launch_passes_the_release(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(sys, "argv", ["caduceus", "--prepared"])

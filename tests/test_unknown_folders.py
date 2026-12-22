@@ -33,7 +33,7 @@ def found() -> dict[str, str | None]:
     return {item.path.name: item.holds for item in unknown_folders.find_unknown_folders()}
 
 
-def test_only_old_folders_nothing_recognises_are_listed_with_what_they_hold(
+def test_only_old_unrecognised_folders_listed(
     installed: Callable[..., None],
 ) -> None:
     local = Path(os.environ["LOCALAPPDATA"])
@@ -51,14 +51,14 @@ def test_only_old_folders_nothing_recognises_are_listed_with_what_they_hold(
     assert found() == {"Game": "saves", "Library": "database", "Plain": None}
 
 
-def test_nothing_is_listed_when_windows_cannot_be_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_failed_windows_check_lists_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     make_file(Path(os.environ["LOCALAPPDATA"]) / "Gone")
     monkeypatch.setattr(unknown_folders, "_evidence", lambda: None)
 
     assert found() == {}
 
 
-def test_only_folders_still_unrecognised_go_to_the_recycle_bin(
+def test_recognised_folders_are_not_recycled(
     installed: Callable[..., None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     local = Path(os.environ["LOCALAPPDATA"])

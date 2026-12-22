@@ -46,13 +46,13 @@ def test_the_result_of_sfc_comes_from_its_log(
     assert (finding.result_key, finding.status) == (f"repair.files.{result}", status)
 
 
-def test_damage_logged_before_this_check_does_not_count() -> None:
+def test_older_logged_damage_is_ignored() -> None:
     old = scan_line("Cannot repair member file [l:12]'example.dll'", "09:59:59")
 
     assert files_finding([old, VERIFIED], STARTED, True).status is Status.OK
 
 
-def test_the_percentage_sfc_writes_in_utf_16_is_read() -> None:
+def test_sfc_percentage_in_utf_16_is_read() -> None:
     steps: list[Step] = []
 
     _report_percentages(
@@ -62,7 +62,7 @@ def test_the_percentage_sfc_writes_in_utf_16_is_read() -> None:
     assert [(step.done, step.total) for step in steps] == [(42, 100)]
 
 
-def test_without_administrator_no_repair_that_needs_it_runs(
+def test_repairs_need_administrator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def refuse_to_launch(*_args: object, **_kwargs: object) -> None:
@@ -76,7 +76,7 @@ def test_without_administrator_no_repair_that_needs_it_runs(
     assert network.reset_network(lambda _: None).admin_required
 
 
-def test_a_network_reset_that_partly_fails_says_which_part(
+def test_partial_network_reset_says_which(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_tool(_executable: str, arguments: Sequence[str], _report: Report, _step: str) -> bool:
@@ -94,7 +94,7 @@ def test_a_network_reset_that_partly_fails_says_which_part(
     ]
 
 
-def test_safe_mode_blocks_only_the_network_reset_and_every_long_repair_asks_first() -> None:
+def test_long_repairs_ask_first() -> None:
     items = {item.label_key: item for item in REPAIR_MENU.items}
     safe = Navigation(settings=Settings(safe_mode=True), administrator=True)
 

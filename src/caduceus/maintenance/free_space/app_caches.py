@@ -5,10 +5,12 @@ Apaga as caches de aplicações conhecidas: Discord, Slack, Microsoft Teams, Tel
 Spotify, Zoom (neste, os registos), TikTok LIVE Studio, Hydra, uTorrent Web, pgAdmin, a NVIDIA App,
 Google Earth, Office (suplementos), Clipchamp, o novo Outlook, Claude, xrevive, MongoDB Compass,
 Notion, Obsidian, Figma, Postman, VS Code (incluindo as extensões descarregadas), Cursor, GitHub
-Desktop, OBS Studio, VLC, Minecraft, a loja, as transferências (`depotcache`), os shaders e os
-registos do Steam, o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de multimédia), o
-OneDrive e o Google Drive (só os registos), e os instaladores que as aplicações descarregam para se
-atualizarem (Squirrel e electron-updater). Limita-se às caches e registos conhecidos.
+Desktop, OBS Studio, VLC, Minecraft (e, numa linha à parte, as cópias de segurança de mundos e
+modpacks que o TLauncher faz, que não se voltam a gerar), a loja, as transferências (`depotcache`),
+os shaders e os registos do Steam, o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de
+multimédia), o OneDrive e o Google Drive (só os registos), e os instaladores que as aplicações
+descarregam para se atualizarem (Squirrel e electron-updater). Limita-se às caches e registos
+conhecidos.
 As aplicações abertas são preservadas, sem terminar processos.
 """
 
@@ -23,6 +25,7 @@ from caduceus.maintenance.free_space.extended_caches import APP_LOCATIONS
 
 _VSCODE = "category.app_vscode"
 _STEAM = "category.app_steam"
+_MINECRAFT_BACKUPS = "category.app_minecraft_backups"
 _NEW_TEAMS = r"%LOCALAPPDATA%\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams"
 _SPOTIFY_STORE = r"%LOCALAPPDATA%\Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\LocalCache\Spotify"
 _TELEGRAM = r"%APPDATA%\Telegram Desktop\tdata\user_data"
@@ -114,6 +117,11 @@ _LEGACY_LOCATIONS = (
         )
         for folder in ("logs", "crash-reports")
     ),
+    # Só as cópias do TLauncher: os mundos em uso estão em `.minecraft\saves`
+    *(
+        Location(rf"%APPDATA%\.minecraft\backup\{folder}", _MINECRAFT_BACKUPS)
+        for folder in ("modpacks", "saves", "worlds")
+    ),
     *chromium_caches(r"%APPDATA%\Microsoft\Teams", "category.app_teams"),
     *chromium_caches(_NEW_TEAMS + r"\EBWebView\Default", "category.app_teams"),
     Location(r"%LOCALAPPDATA%\Spotify\Data", "category.app_spotify"),
@@ -158,6 +166,7 @@ _PROCESSES = {
     "category.app_obs": ("obs64", "obs32"),
     "category.app_vlc": ("vlc",),
     "category.app_minecraft": ("javaw", "Minecraft", "MinecraftLauncher"),
+    _MINECRAFT_BACKUPS: ("javaw", "Minecraft", "MinecraftLauncher", "TLauncher"),
     "category.app_teams": ("Teams", "ms-teams"),
     "category.app_spotify": ("Spotify",),
     "category.app_telegram": ("Telegram",),

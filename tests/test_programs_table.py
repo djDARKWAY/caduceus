@@ -62,7 +62,7 @@ def open_table(settings: Settings | None = None) -> Navigation:
     return replace(press(programs, Key.ENTER), settings=settings or Settings(safe_mode=False))
 
 
-def test_programs_and_store_apps_share_one_table_by_name_with_their_version_and_size(
+def test_programs_and_apps_share_one_table(
     sources: Callable[..., None],
 ) -> None:
     sources(programs=[installed("Zeta", 2048), installed("Alpha")], store=[TODO])
@@ -74,7 +74,7 @@ def test_programs_and_store_apps_share_one_table_by_name_with_their_version_and_
     assert row(menu, "Maker.Todo").cells == ("1.0", None)
 
 
-def test_each_row_offers_the_three_possibilities_but_only_those_that_apply(
+def test_rows_offer_only_applicable_actions(
     sources: Callable[..., None],
 ) -> None:
     sources(programs=[installed("Plain")], store=[TODO])
@@ -93,7 +93,7 @@ def test_each_row_offers_the_three_possibilities_but_only_those_that_apply(
     ]
 
 
-def test_no_programs_at_all_shows_an_empty_table_that_says_so(
+def test_empty_program_table_says_so(
     sources: Callable[..., None],
 ) -> None:
     sources()
@@ -101,7 +101,7 @@ def test_no_programs_at_all_shows_an_empty_table_that_says_so(
     assert [item.label_key for item in programs_menu().items] == ["programs.none"]
 
 
-def test_choosing_a_program_opens_its_possibilities_and_the_cursor_skips_the_dimmed_ones(
+def test_program_menu_skips_dimmed_options(
     sources: Callable[..., None],
 ) -> None:
     sources(programs=[installed("Plain")])
@@ -114,7 +114,7 @@ def test_choosing_a_program_opens_its_possibilities_and_the_cursor_skips_the_dim
     assert press(press(submenu, Key.ENTER), Key.ENTER).running is not None
 
 
-def test_only_reset_asks_for_confirmation_and_safe_mode_blocks_it(
+def test_reset_asks_and_safe_mode_blocks_it(
     sources: Callable[..., None],
 ) -> None:
     sources(programs=[installed("Plain")], store=[TODO])
@@ -133,7 +133,7 @@ def test_only_reset_asks_for_confirmation_and_safe_mode_blocks_it(
     assert press(todo, Key.DOWN).item.label_key == "programs.repair"
 
 
-def test_a_program_that_only_safe_mode_off_can_uninstall_opens_a_notice_instead(
+def test_blocked_uninstall_opens_a_notice(
     sources: Callable[..., None],
 ) -> None:
     sources(programs=[installed("Some Runtime")])
@@ -143,7 +143,7 @@ def test_a_program_that_only_safe_mode_off_can_uninstall_opens_a_notice_instead(
     assert opened.notice == NOTHING_SELECTABLE_NOTICE
 
 
-def test_after_an_uninstall_from_a_program_the_table_is_created_again_and_keeps_its_sort(
+def test_uninstall_reloads_table_keeping_sort(
     sources: Callable[..., None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     programs = [installed("Alpha", 30), installed("Beta", 20), installed("Gamma", 10)]

@@ -18,7 +18,7 @@ def emulators(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return home
 
 
-def test_only_the_chosen_emulator_and_its_definition_are_deleted(emulators: Path) -> None:
+def test_only_chosen_emulator_is_deleted(emulators: Path) -> None:
     found = {folder.name: folder for folder in android_folders.find_android_folders()}
 
     outcome = android_folders.delete_android_folders([found["old"]])(lambda _: None)

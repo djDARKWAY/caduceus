@@ -28,7 +28,7 @@ def app(name: str, available: str = "2.0") -> UpgradableApp:
     return UpgradableApp(name, f"Maker.{name}", "1.0", available)
 
 
-def test_every_app_with_a_newer_version_is_listed_with_the_current_and_the_latest(
+def test_outdated_apps_show_both_versions(
     winget: Callable[[list[UpgradableApp] | None], None],
 ) -> None:
     winget([app("Beta", "3.0"), app("Alpha")])
@@ -39,7 +39,7 @@ def test_every_app_with_a_newer_version_is_listed_with_the_current_and_the_lates
     assert items[0].cells == ("1.0", "3.0")
 
 
-def test_update_all_closes_the_table_and_runs_without_asking(
+def test_update_all_runs_without_asking(
     winget: Callable[[list[UpgradableApp] | None], None],
 ) -> None:
     winget([app("Alpha")])
@@ -51,7 +51,7 @@ def test_update_all_closes_the_table_and_runs_without_asking(
 
 
 @pytest.mark.parametrize(("listed", "expected"), [([], "updates.none"), (None, "updates.failed")])
-def test_without_updates_or_without_winget_the_table_says_which_it_is(
+def test_empty_updates_table_says_why(
     winget: Callable[[list[UpgradableApp] | None], None],
     listed: list[UpgradableApp] | None,
     expected: str,
@@ -61,7 +61,7 @@ def test_without_updates_or_without_winget_the_table_says_which_it_is(
     assert [item.label_key for item in updates_menu().items] == [expected]
 
 
-def test_after_updating_an_app_the_table_is_created_again_without_it(
+def test_updated_app_leaves_the_table(
     winget: Callable[[list[UpgradableApp] | None], None],
 ) -> None:
     pending = [app("Alpha"), app("Beta")]

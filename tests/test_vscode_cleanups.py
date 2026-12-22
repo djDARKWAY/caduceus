@@ -21,7 +21,7 @@ from caduceus.maintenance.free_space.vscode_workspaces import (
 )
 
 
-def test_only_the_downloaded_installers_of_app_updates_are_deleted(
+def test_only_update_installers_are_deleted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
@@ -61,7 +61,7 @@ def clean_extensions() -> Outcome:
     return clean_old_extensions(lambda _: None)
 
 
-def test_the_version_vscode_marked_as_obsolete_is_deleted(extensions: Path) -> None:
+def test_obsolete_version_is_deleted(extensions: Path) -> None:
     outcome = clean_extensions()
 
     assert (outcome.items, outcome.bytes_freed) == (1, 100)
@@ -69,7 +69,7 @@ def test_the_version_vscode_marked_as_obsolete_is_deleted(extensions: Path) -> N
     assert (extensions / "tool-2.0.0").exists()
 
 
-def test_a_version_that_vscode_did_not_mark_is_kept(extensions: Path) -> None:
+def test_unmarked_version_is_kept(extensions: Path) -> None:
     (extensions / ".obsolete").write_text("{}")
 
     clean_extensions()
@@ -77,7 +77,7 @@ def test_a_version_that_vscode_did_not_mark_is_kept(extensions: Path) -> None:
     assert (extensions / "tool-1.0.0").exists()
 
 
-def test_a_marked_version_that_another_profile_still_uses_is_kept(extensions: Path) -> None:
+def test_version_used_by_a_profile_is_kept(extensions: Path) -> None:
     profile = extensions.parents[1] / "Roaming" / "Code" / "User" / "profiles" / "work"
     profile.mkdir(parents=True)
     (profile / "extensions.json").write_text(json.dumps([{"relativeLocation": "tool-1.0.0"}]))
@@ -88,9 +88,7 @@ def test_a_marked_version_that_another_profile_still_uses_is_kept(extensions: Pa
 
 
 @pytest.mark.parametrize("manifest", [".obsolete", "extensions.json"])
-def test_nothing_is_deleted_when_vscode_files_cannot_be_read(
-    extensions: Path, manifest: str
-) -> None:
+def test_unreadable_vscode_files_keep_all(extensions: Path, manifest: str) -> None:
     (extensions / manifest).write_text("{ broken")
 
     clean_extensions()
@@ -99,9 +97,7 @@ def test_nothing_is_deleted_when_vscode_files_cannot_be_read(
 
 
 @pytest.mark.parametrize("name", ["..", "../extensions"])
-def test_a_marked_name_that_points_outside_the_extensions_folder_is_ignored(
-    extensions: Path, name: str
-) -> None:
+def test_outside_marked_name_is_ignored(extensions: Path, name: str) -> None:
     (extensions / ".obsolete").write_text(json.dumps({name: True}))
 
     clean_extensions()
@@ -109,7 +105,7 @@ def test_a_marked_name_that_points_outside_the_extensions_folder_is_ignored(
     assert (extensions / "tool-2.0.0").exists()
 
 
-def test_a_version_with_a_running_executable_is_left_whole(
+def test_running_version_is_left_whole(
     extensions: Path, start_program: Callable[[Path], subprocess.Popen[bytes]]
 ) -> None:
     start_program(extensions / "tool-1.0.0" / "tool.exe")
@@ -137,9 +133,7 @@ def add_workspace(storage: Path, name: str, uri: str) -> Path:
     return folder
 
 
-def test_only_the_workspace_of_a_folder_that_no_longer_exists_is_listed(
-    storage: Path, tmp_path: Path
-) -> None:
+def test_only_orphan_workspaces_are_listed(storage: Path, tmp_path: Path) -> None:
     (tmp_path / "alive").mkdir()
     add_workspace(storage, "a", (tmp_path / "alive").as_uri())
     add_workspace(storage, "b", (tmp_path / "gone project").as_uri())
@@ -151,13 +145,13 @@ def test_only_the_workspace_of_a_folder_that_no_longer_exists_is_listed(
     "uri",
     ["vscode-remote://ssh-remote+server/home/app", "file://server/share/app", "untitled:one", ""],
 )
-def test_remote_network_and_unknown_workspaces_are_not_listed(storage: Path, uri: str) -> None:
+def test_remote_workspaces_are_not_listed(storage: Path, uri: str) -> None:
     add_workspace(storage, "a", uri)
 
     assert find_deleted_workspaces() == []
 
 
-def test_a_workspace_on_a_drive_that_is_not_connected_is_not_listed(
+def test_offline_drive_workspace_is_not_listed(
     storage: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     add_workspace(storage, "a", (tmp_path / "gone").as_uri())
@@ -178,7 +172,7 @@ def test_only_the_chosen_workspaces_are_deleted(storage: Path, tmp_path: Path) -
     assert second.exists()
 
 
-def test_a_workspace_whose_folder_came_back_is_kept(storage: Path, tmp_path: Path) -> None:
+def test_workspace_with_folder_back_is_kept(storage: Path, tmp_path: Path) -> None:
     folder = add_workspace(storage, "a", (tmp_path / "one").as_uri())
     listed = find_deleted_workspaces()
     (tmp_path / "one").mkdir()
@@ -201,7 +195,7 @@ def test_a_workspace_that_vscode_has_open_is_kept(storage: Path, tmp_path: Path)
     assert folder.exists()
 
 
-def test_deleting_workspaces_asks_for_confirmation(storage: Path, tmp_path: Path) -> None:
+def test_deleting_workspaces_asks_first(storage: Path, tmp_path: Path) -> None:
     add_workspace(storage, "a", (tmp_path / "one").as_uri())
     navigation = Navigation(menus=(tables.vscode_workspaces_menu(),))
 
@@ -211,7 +205,7 @@ def test_deleting_workspaces_asks_for_confirmation(storage: Path, tmp_path: Path
     assert asked.running is None
 
 
-def test_workspaces_are_never_part_of_the_fast_or_the_full_cleanup() -> None:
+def test_workspaces_are_never_in_bulk_cleanup() -> None:
     item = next(i for i in CLEANUP_MENU.items if i.label_key == "cleanup.vscode_workspaces")
 
     assert item.action is None

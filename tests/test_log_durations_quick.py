@@ -43,7 +43,7 @@ def test_every_deleted_path_is_written_to_the_log(
     assert "recent.bin" not in written
 
 
-def test_an_action_is_logged_with_its_result_and_what_failed() -> None:
+def test_action_is_logged_with_result() -> None:
     def action(_report: Report) -> Outcome:
         return Outcome(3, 2 * 1024 * 1024, failures=(r"C:\locked",))
 
@@ -55,7 +55,7 @@ def test_an_action_is_logged_with_its_result_and_what_failed() -> None:
     assert "done: 3 items, 2.0 MB freed" in written
 
 
-def test_an_action_that_crashes_is_logged_as_interrupted() -> None:
+def test_crashed_action_is_logged() -> None:
     def action(_report: Report) -> Outcome:
         raise RuntimeError
 
@@ -65,9 +65,7 @@ def test_an_action_that_crashes_is_logged_as_interrupted() -> None:
     assert "interrupted by an error" in read_log()
 
 
-def test_a_log_that_cannot_be_written_does_not_stop_the_action(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_log_failure_does_not_stop_action(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     blocker = tmp_path / "a-file"
     blocker.write_text("")
     monkeypatch.setattr(log, "logs_folder", lambda: blocker / "logs")
@@ -77,15 +75,15 @@ def test_a_log_that_cannot_be_written_does_not_stop_the_action(
     assert outcome.items == 1
 
 
-def test_the_settings_have_an_option_that_opens_the_log() -> None:
+def test_settings_can_open_the_log() -> None:
     assert any(item.action is log.open_logs for item in SETTINGS_MENU.items)
 
 
-def test_a_cleanup_that_was_never_measured_has_no_duration() -> None:
+def test_unmeasured_cleanup_has_no_duration() -> None:
     assert durations.load_durations() == {}
 
 
-def test_the_duration_shown_is_the_median_of_the_last_runs() -> None:
+def test_duration_is_median_of_last_runs() -> None:
     for seconds in (500, 10, 11, 12, 13, 90):
         durations.save_durations({"cleanup.app_caches": seconds})
 
@@ -99,7 +97,7 @@ def test_a_corrupt_durations_file_is_ignored() -> None:
     assert durations.load_durations() == {}
 
 
-def test_run_all_measures_each_cleanup_it_completes() -> None:
+def test_run_all_measures_each_cleanup() -> None:
     def stage(outcome: Outcome) -> Action:
         return lambda _report: outcome
 
@@ -114,7 +112,7 @@ def test_run_all_measures_each_cleanup_it_completes() -> None:
     assert [key for key, _seconds in outcome.durations] == ["done"]
 
 
-def test_an_area_with_a_problem_is_summarised_by_its_worst_check() -> None:
+def test_area_is_summarised_by_worst_check() -> None:
     analysis = Analysis(
         (
             Finding("check.fine", "result", Status.OK),
@@ -135,13 +133,13 @@ def test_an_area_with_a_problem_is_summarised_by_its_worst_check() -> None:
     )
 
 
-def test_an_inventory_without_health_checks_is_informative() -> None:
+def test_inventory_without_checks_is_info() -> None:
     summary = area_summary("area", Analysis((Finding("check", "result"),)))
 
     assert (summary.result_key, summary.status) == ("analysis.quick.information", None)
 
 
-def test_an_area_that_could_not_be_checked_without_administrator_is_never_all_good() -> None:
+def test_unchecked_area_is_never_all_good() -> None:
     analysis = Analysis((Finding("check", "r", Status.OK), needs_administrator("smart")))
 
     summary = area_summary("area", analysis)
@@ -149,7 +147,7 @@ def test_an_area_that_could_not_be_checked_without_administrator_is_never_all_go
     assert (summary.result_key, summary.status) == ("analysis.needs_admin", Status.UNCHECKED)
 
 
-def test_the_quick_analysis_keeps_the_order_of_the_areas_whichever_finishes_first() -> None:
+def test_quick_analysis_keeps_area_order() -> None:
     def area(delay: float) -> Callable[[Report], Outcome]:
         def analyze(_report: Report) -> Outcome:
             time.sleep(delay)
@@ -163,7 +161,7 @@ def test_the_quick_analysis_keeps_the_order_of_the_areas_whichever_finishes_firs
     assert [f.label_key for f in outcome.analysis.findings] == ["slow", "fast"]
 
 
-def test_the_quick_security_check_does_not_search_windows_update(
+def test_quick_security_skips_windows_update(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     scripts: list[str] = []
@@ -185,7 +183,7 @@ def test_the_quick_analysis_option_runs_an_action() -> None:
     assert item.action is not None
 
 
-def test_full_analysis_keeps_all_checks_and_reports_each_area() -> None:
+def test_full_analysis_reports_every_area() -> None:
     def area(_report: Report) -> Outcome:
         return Outcome(0, 0, analysis=Analysis((Finding("a", "r"), Finding("b", "r"))))
 

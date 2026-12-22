@@ -45,14 +45,14 @@ def test_translation_has_the_same_keys_as_english(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_translation_keeps_the_placeholders_of_english(language: str) -> None:
+def test_translation_keeps_placeholders(language: str) -> None:
     translated = read_locale(language)
     for key, text in read_locale("en").items():
         assert placeholders(translated[key]) == placeholders(text), key
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_tagline_fits_beside_the_version_under_the_banner(language: str) -> None:
+def test_tagline_fits_beside_the_version(language: str) -> None:
     tagline = read_locale(language)["app.tagline"]
     assert len(tagline) + 1 + len(VERSION_LABEL) <= NAME_WIDTH
 
@@ -178,7 +178,7 @@ TEXT_KEY = re.compile(r'"((?:analysis|setting)\.[a-z_.]+)"')
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_every_text_the_pc_analysis_reports_use_exists(language: str) -> None:
+def test_every_analysis_text_exists(language: str) -> None:
     texts = read_locale(language)
     used = {
         key

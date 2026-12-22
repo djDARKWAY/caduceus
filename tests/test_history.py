@@ -44,7 +44,7 @@ def changes(before: Analysis, after: Analysis) -> list[tuple[str, str, str]]:
     return [(change.check, change.before, change.after) for change in found]
 
 
-def test_a_comparison_lists_what_is_different_what_is_new_and_what_is_gone() -> None:
+def test_comparison_lists_changes() -> None:
     before = Analysis((health("Same"), health("Worse"), health("Gone")))
     after = Analysis((health("Same"), health("Worse", Status.ATTENTION), health("New")))
 
@@ -55,14 +55,14 @@ def test_a_comparison_lists_what_is_different_what_is_new_and_what_is_gone() -> 
     ]
 
 
-def test_a_value_that_varies_all_the_time_only_counts_when_its_state_changes() -> None:
+def test_volatile_value_needs_state_change() -> None:
     calm = Analysis((memory("40"),))
 
     assert changes(calm, Analysis((memory("45"),))) == []
     assert len(changes(calm, Analysis((memory("85", Status.ATTENTION),)))) == 1
 
 
-def test_a_check_that_was_not_read_is_never_a_change() -> None:
+def test_unread_check_is_never_a_change() -> None:
     unread = Finding("analysis.disk.health.label", "analysis.unreadable", Status.UNCHECKED)
     wear = Finding(
         "analysis.disk.wear",
@@ -77,7 +77,7 @@ def test_a_check_that_was_not_read_is_never_a_change() -> None:
     assert changes(basic, Analysis((health("SSD"), wear))) == []
 
 
-def test_a_new_startup_program_is_a_change_even_though_the_report_only_counts_them() -> None:
+def test_new_startup_program_is_a_change() -> None:
     def startup(*names: str) -> Analysis:
         entries = tuple(
             Finding("analysis.startup.entry", "setting.on", values={"name": name}) for name in names
@@ -87,14 +87,14 @@ def test_a_new_startup_program_is_a_change_even_though_the_report_only_counts_th
     assert changes(startup("A"), startup("A", "B")) == [("Startup: B", "", "ON")]
 
 
-def test_two_disks_of_the_same_model_are_not_mixed_up() -> None:
+def test_same_model_disks_are_not_mixed() -> None:
     twins = Analysis((health("SSD"), health("SSD")))
 
     assert changes(twins, twins) == []
     assert len(changes(twins, Analysis((health("SSD"),)))) == 1
 
 
-def test_the_last_analysis_of_each_kind_is_kept_apart() -> None:
+def test_last_analysis_is_kept_per_kind() -> None:
     rows = comparable_rows(TEXTS, AREA, Analysis((health("SSD"),)))
     save_last("analysis.disk", TAKEN, rows)
     save_last("analysis.quick", TAKEN, ())
@@ -114,7 +114,7 @@ def test_the_last_analysis_of_each_kind_is_kept_apart() -> None:
         '{"analysis.disk": {"date": "2026-12-22", "rows": [{"identity": 1}]}}',
     ],
 )
-def test_a_damaged_history_is_no_previous_analysis(content: str) -> None:
+def test_damaged_history_is_ignored(content: str) -> None:
     history._path().write_text(content, encoding="utf-8")
 
     assert load_last("analysis.disk") is None
@@ -129,7 +129,7 @@ def finished(analysis: Analysis, *, auto_reports: bool = False) -> Navigation:
     return app._with_history(TEXTS, complete(navigation, Outcome(0, 0, analysis=analysis)))
 
 
-def test_each_analysis_is_compared_with_the_one_before_it() -> None:
+def test_analysis_compares_with_previous() -> None:
     first = finished(Analysis((health("SSD"),)))
     second = finished(Analysis((health("SSD", Status.ATTENTION),)))
 
@@ -138,7 +138,7 @@ def test_each_analysis_is_compared_with_the_one_before_it() -> None:
     assert press(first, Key.LETTER_D) == first  # sem nada com que comparar, a tecla não faz nada
 
 
-def test_the_changes_open_over_the_report_and_go_back_to_it() -> None:
+def test_changes_open_over_the_report() -> None:
     change = Change("Disk", "Check", "a", "b", Status.OK.value)
     report = replace(
         finished(Analysis((health("SSD"),))), comparison=Comparison(TAKEN, (change, change))
@@ -156,7 +156,7 @@ def saved_reports() -> list[Path]:
     return list(reports.reports_folder().glob("*.html"))
 
 
-def test_a_report_is_only_saved_by_itself_when_the_setting_is_on() -> None:
+def test_auto_save_follows_the_setting() -> None:
     finished(Analysis((health("SSD"),)))
     assert saved_reports() == []
 
@@ -164,7 +164,7 @@ def test_a_report_is_only_saved_by_itself_when_the_setting_is_on() -> None:
     assert len(saved_reports()) == 1
 
 
-def test_the_export_key_saves_the_report_and_keeps_it_on_the_screen(
+def test_export_saves_and_keeps_the_report(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     shown: list[Path] = []
@@ -182,9 +182,7 @@ def test_the_export_key_saves_the_report_and_keeps_it_on_the_screen(
     assert shown == saved_reports() and len(shown) == 1
 
 
-def test_a_report_that_cannot_be_saved_warns_and_goes_back_to_the_report(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_failed_save_warns_and_returns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     blocker = tmp_path / "a-file"
     blocker.write_text("")
     monkeypatch.setattr(reports, "reports_folder", lambda: blocker / "reports")
@@ -196,7 +194,7 @@ def test_a_report_that_cannot_be_saved_warns_and_goes_back_to_the_report(
     assert press(warned, Key.BACK) == report
 
 
-def test_a_repair_is_not_an_analysis_to_compare_or_export() -> None:
+def test_repair_is_not_compared_or_exported() -> None:
     navigation = Navigation(menus=(MAIN_MENU, MAINTENANCE_MENU, REPAIR_MENU), selected=(1, 4, 1))
     failed = Finding("repair.dns_cache", "repair.tool_failed", Status.ATTENTION)
     result = app._with_history(
@@ -207,7 +205,7 @@ def test_a_repair_is_not_an_analysis_to_compare_or_export() -> None:
     assert all(press(result, key) == result for key in (Key.LETTER_D, Key.LETTER_E, Key.LETTER_X))
 
 
-def test_the_html_report_escapes_the_names_that_come_from_the_pc() -> None:
+def test_html_report_escapes_pc_names() -> None:
     analysis = Analysis((health("<script>alert(1)</script>"),))
     change = Change("Disk", "<b>x</b>", "", "ON", "")
 

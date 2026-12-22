@@ -21,14 +21,14 @@ def test_totals_add_up_across_drives() -> None:
     assert (outcome.items, outcome.bytes_freed, outcome.failures) == (5, 3500, ())
 
 
-def test_a_bin_that_is_already_empty_is_left_alone(emptied: list[str]) -> None:
+def test_empty_bin_is_left_alone(emptied: list[str]) -> None:
     recycle_bin.empty_recycle_bin(lambda _: None)
 
     assert emptied == ["C:\\", "E:\\"]
 
 
 @pytest.mark.usefixtures("emptied")
-def test_progress_reports_each_drive_before_emptying_it() -> None:
+def test_progress_reports_each_drive() -> None:
     steps: list[Step] = []
 
     recycle_bin.empty_recycle_bin(steps.append)
@@ -40,7 +40,7 @@ def test_progress_reports_each_drive_before_emptying_it() -> None:
     ]
 
 
-def test_a_drive_that_fails_is_reported_and_the_others_are_still_cleaned(
+def test_failed_drive_does_not_stop_others(
     emptied: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail_on_c(drive: str) -> None:
