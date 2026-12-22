@@ -123,7 +123,6 @@ def test_v_does_nothing_on_an_option_that_safe_mode_blocks() -> None:
     [
         "cleanup.temp_and_logs",
         "cleanup.system_caches",
-        "cleanup.icon_cache",
         "cleanup.browser_caches",
         "cleanup.app_caches",
         "cleanup.developer_caches",

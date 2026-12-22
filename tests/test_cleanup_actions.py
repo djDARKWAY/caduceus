@@ -8,14 +8,12 @@ import pytest
 from caduceus.maintenance.actions import Outcome, Report, Row
 from caduceus.maintenance.free_space import (
     cleaner,
-    icon_cache,
     install_leftovers,
     previous_windows,
     recent_history,
     system_caches,
     temp_and_logs,
 )
-from caduceus.maintenance.performance import restart_explorer
 
 
 def make_file(root: Path, name: str, content: bytes = b"test") -> Path:
@@ -23,109 +21,6 @@ def make_file(root: Path, name: str, content: bytes = b"test") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
     return path
-
-
-def test_icon_and_thumbnail_databases_are_deleted_while_explorer_is_stopped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    explorer = tmp_path / "Microsoft" / "Windows" / "Explorer"
-    icon = make_file(explorer, "iconcache_32.db")
-    thumbnail = make_file(explorer, "thumbcache_idx.db")
-    kept = make_file(explorer, "iconcache-not-a-file.db\\data.txt")
-    unrelated = make_file(explorer, "settings.db")
-    restarted = []
-
-    def stop() -> bool:
-        return icon.exists() and thumbnail.exists()
-
-    def start(_: int | None) -> bool:
-        restarted.append(True)
-        return not icon.exists() and not thumbnail.exists()
-
-    monkeypatch.setattr(icon_cache, "shell_token", lambda: None)
-    monkeypatch.setattr(icon_cache, "stop_explorer", stop)
-    monkeypatch.setattr(icon_cache, "start_explorer", start)
-
-    assert icon_cache.estimate_icon_cache() == 8
-    outcome = icon_cache.clean_icon_cache(lambda _: None)
-
-    assert restarted and not outcome.failures
-    assert (outcome.items, outcome.bytes_freed) == (2, 8)
-    assert kept.exists() and unrelated.exists()
-
-
-def test_rebuild_reports_an_explorer_restart_failure_alongside_the_bytes_freed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    make_file(tmp_path, r"Microsoft\Windows\Explorer\iconcache.db")
-    monkeypatch.setattr(icon_cache, "shell_token", lambda: None)
-    monkeypatch.setattr(icon_cache, "stop_explorer", lambda: True)
-    monkeypatch.setattr(icon_cache, "start_explorer", lambda _: False)
-
-    outcome = icon_cache.clean_icon_cache(lambda _: None)
-
-    assert outcome.failures == ("explorer.exe",)
-    assert outcome.bytes_freed == 4
-
-
-def test_explorer_is_reopened_even_when_it_did_not_close_in_time(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    icon = make_file(tmp_path, r"Microsoft\Windows\Explorer\iconcache.db")
-    restarted: list[int | None] = []
-    monkeypatch.setattr(icon_cache, "shell_token", lambda: 7)
-    monkeypatch.setattr(icon_cache, "stop_explorer", lambda: False)
-
-    def start(token: int | None) -> bool:
-        restarted.append(token)
-        return True
-
-    monkeypatch.setattr(icon_cache, "start_explorer", start)
-
-    outcome = icon_cache.clean_icon_cache(lambda _: None)
-
-    assert restarted == [7]
-    assert outcome.failures == ("explorer.exe",)
-    assert icon.exists()
-
-
-def test_shell_process_that_stays_after_closing_the_taskbar_is_terminated(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    taskbar = iter((1, None))
-    waits = iter((258, 0))  # tempo esgotado e, depois de terminado, saiu
-    terminated: list[int] = []
-
-    def terminate(process: int, _: int) -> int:
-        terminated.append(process)
-        return 1
-
-    monkeypatch.setattr(restart_explorer, "_find_window", lambda *_: next(taskbar))
-    monkeypatch.setattr(restart_explorer, "_copying_files", lambda: False)
-    monkeypatch.setattr(restart_explorer, "_window_process", lambda *_: 1)
-    monkeypatch.setattr(restart_explorer, "_open_process", lambda *_: 5)
-    monkeypatch.setattr(restart_explorer, "_post_message", lambda *_: 1)
-    monkeypatch.setattr(restart_explorer, "_wait", lambda *_: next(waits))
-    monkeypatch.setattr(restart_explorer, "_terminate", terminate)
-    monkeypatch.setattr(restart_explorer, "_close_handle", lambda _: None)
-
-    assert restart_explorer.stop_explorer()
-    assert terminated == [5]
-
-
-def test_explorer_is_not_closed_while_it_shows_a_file_copy(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    requests: list[object] = []
-    monkeypatch.setattr(restart_explorer, "_find_window", lambda *_: 1)
-    monkeypatch.setattr(restart_explorer, "_copying_files", lambda: True)
-    monkeypatch.setattr(restart_explorer, "_post_message", lambda *args: requests.append(args))
-
-    assert not restart_explorer.stop_explorer()
-    assert not requests
 
 
 def test_system_cache_estimate_includes_delivery_optimization_and_old_wer_reports(

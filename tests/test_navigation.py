@@ -328,7 +328,7 @@ def test_confirming_run_all_starts_one_combined_action() -> None:
 
 @pytest.mark.parametrize("safe_mode", [True, False])
 def test_cleanup_runs_only_marked_actions_allowed_by_safe_mode(safe_mode: bool) -> None:
-    added = {"cleanup.icon_cache", "cleanup.previous_windows", "cleanup.temp_and_logs"}
+    added = {"cleanup.recent_history", "cleanup.previous_windows", "cleanup.temp_and_logs"}
 
     def cleanup(_report: Report) -> Outcome:
         return Outcome(0, 0)
@@ -343,7 +343,7 @@ def test_cleanup_runs_only_marked_actions_allowed_by_safe_mode(safe_mode: bool) 
     running = press(press(navigation, Key.ENTER), Key.ENTER)
 
     assert running.running is not None
-    expected = {"cleanup.icon_cache"}
+    expected = {"cleanup.recent_history"}
     if not safe_mode:
         expected.add("cleanup.previous_windows")
     assert {row.label_key for row in running.running(lambda _: None).rows} == expected

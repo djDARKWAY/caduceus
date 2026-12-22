@@ -783,7 +783,6 @@ def _render_confirmation(
                 "cleanup.duplicates": "cleanup.confirm.duplicates",
                 "cleanup.orphan_caches": "cleanup.confirm.leftovers",
                 "cleanup.recycle_bin": "cleanup.confirm.recycle",
-                "cleanup.icon_cache": "cleanup.confirm.icons",
                 "cleanup.recent_history": "cleanup.confirm.history",
                 "cleanup.restore_points": "cleanup.confirm.restore",
                 "cleanup.previous_windows": "cleanup.confirm.previous_windows",

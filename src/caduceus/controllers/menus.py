@@ -43,7 +43,6 @@ from caduceus.maintenance.disk_usage import DiskUsage
 from caduceus.maintenance.free_space import (
     app_caches,
     browser_caches,
-    icon_cache,
     recent_history,
     system_caches,
     temp_and_logs,
@@ -65,7 +64,6 @@ from caduceus.maintenance.free_space.docker_cleanup import (
     estimate_docker_cache,
     estimate_docker_images,
 )
-from caduceus.maintenance.free_space.icon_cache import clean_icon_cache, estimate_icon_cache
 from caduceus.maintenance.free_space.previous_windows import (
     clean_previous_windows,
     estimate_previous_windows,
@@ -131,15 +129,6 @@ CLEANUP_MENU = Menu(
             seconds=20,
             admin=AdminNeed.SOME,
             estimate=estimate_system_caches,
-        ),
-        MenuItem(
-            "cleanup.icon_cache",
-            action=clean_icon_cache,
-            description_key="cleanup.icon_cache.description",
-            preview=preview_menu(lambda: preview_locations(icon_cache.LOCATIONS)),
-            seconds=10,
-            estimate=estimate_icon_cache,
-            slow=True,
         ),
         MenuItem(
             "cleanup.browser_caches",
