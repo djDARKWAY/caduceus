@@ -21,6 +21,7 @@ from caduceus.analysis.startup import analyze_startup
 from caduceus.analysis.system import analyze_system
 from caduceus.config import (
     APP_CRASH_WINDOW_DAYS,
+    APP_DATA_EMPTY_MIN_AGE_DAYS,
     DNS_TEST_NAME,
     PING_HOST,
     STABILITY_WINDOW_DAYS,
@@ -28,8 +29,8 @@ from caduceus.config import (
 from caduceus.controllers.keys import Key
 from caduceus.controllers.menu_model import AdminNeed, Menu, MenuItem, Shortcut
 from caduceus.controllers.tables import (
-    CACHE_LOCATIONS,
     android_menu,
+    cache_locations,
     caches_menu,
     drives_menu,
     drives_usage_menu,
@@ -122,9 +123,9 @@ CLEANUP_MENU = Menu(
             "cleanup.caches",
             submenu_loader=caches_menu,
             description_key="cleanup.caches.description",
-            preview=preview_menu(lambda: preview_locations(CACHE_LOCATIONS)),
+            preview=preview_menu(lambda: preview_locations(cache_locations())),
             seconds=30,
-            estimate=lambda: estimate_locations(CACHE_LOCATIONS),
+            estimate=lambda: estimate_locations(cache_locations()),
         ),
         MenuItem(
             "cleanup.developer_caches",
@@ -171,6 +172,7 @@ CLEANUP_MENU = Menu(
             "cleanup.empty_folders",
             submenu_loader=empty_folders_menu,
             description_key="cleanup.empty_folders.description",
+            description_values={"days": str(APP_DATA_EMPTY_MIN_AGE_DAYS)},
         ),
         MenuItem(
             "cleanup.components",

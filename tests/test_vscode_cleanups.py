@@ -1,6 +1,8 @@
 import json
 import os
+import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -107,14 +109,14 @@ def test_a_marked_name_that_points_outside_the_extensions_folder_is_ignored(
     assert (extensions / "tool-2.0.0").exists()
 
 
-def test_a_version_with_a_locked_executable_is_left_whole(extensions: Path) -> None:
-    executable = extensions / "tool-1.0.0" / "tool.exe"
-    executable.chmod(0o444)  # recusa a abertura para escrita, como um executável carregado
+def test_a_version_with_a_running_executable_is_left_whole(
+    extensions: Path, start_program: Callable[[Path], subprocess.Popen[bytes]]
+) -> None:
+    start_program(extensions / "tool-1.0.0" / "tool.exe")
     (extensions / "tool-1.0.0" / "readme.md").write_text("docs")
 
     outcome = clean_extensions()
 
-    executable.chmod(0o666)
     assert outcome.failures
     assert sorted(os.listdir(extensions / "tool-1.0.0")) == ["readme.md", "tool.exe"]
 

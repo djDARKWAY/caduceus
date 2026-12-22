@@ -3,6 +3,7 @@ Limpar as caches das aplicações
 
 Apaga as caches de aplicações conhecidas: Discord, Slack, Microsoft Teams, Telegram, Signal,
 Spotify, Zoom (neste, os registos), TikTok LIVE Studio, Hydra, uTorrent Web, pgAdmin, a NVIDIA App,
+Google Earth, Office (suplementos), Clipchamp, o novo Outlook, Claude, xrevive, MongoDB Compass,
 Notion, Obsidian, Figma, Postman, VS Code (incluindo as
 extensões descarregadas), Cursor, GitHub Desktop, a loja e a cache de transferências do Steam
 (`depotcache`), o Epic Games Launcher, o Ubisoft Connect, o Adobe (a cache de multimédia), o
@@ -57,6 +58,8 @@ UPDATE_LEFTOVERS = (
 _LEGACY_LOCATIONS = (
     *UPDATE_LEFTOVERS,
     *chromium_caches(r"%APPDATA%\discord", "category.app_discord"),
+    Location(r"%APPDATA%\discord\logs", "category.app_discord"),
+    Location(r"%LOCALAPPDATA%\Discord\phoenix\logs", "category.app_discord"),
     *chromium_caches(r"%APPDATA%\Slack", "category.app_slack"),
     *chromium_caches(r"%APPDATA%\Signal", "category.app_signal"),
     Location(r"%LOCALAPPDATA%\Google\DriveFS\Logs", "category.app_google_drive"),
@@ -66,6 +69,7 @@ _LEGACY_LOCATIONS = (
     Location(r"%APPDATA%\Code\CachedExtensionVSIXs", _VSCODE),
     Location(r"%APPDATA%\Code\WebStorage\*\CacheStorage", _VSCODE),
     Location(r"%APPDATA%\Code\Crashpad\reports", _VSCODE),
+    *chromium_caches(r"%APPDATA%\Code\Partitions\*", _VSCODE),
     *(Location(rf"{_TIKTOK}\{name}", "category.app_tiktok_live") for name in _TIKTOK_CACHES),
     *chromium_caches(r"%APPDATA%\hydralauncher", "category.app_hydra"),
     *chromium_caches(
@@ -85,6 +89,7 @@ _LEGACY_LOCATIONS = (
     *chromium_caches(r"%APPDATA%\obsidian", "category.app_obsidian"),
     *chromium_caches(r"%APPDATA%\Figma", "category.app_figma"),
     *chromium_caches(r"%APPDATA%\Postman", "category.app_postman"),
+    *chromium_caches(r"%APPDATA%\Postman\Partitions\*", "category.app_postman"),
     *chromium_caches(r"%LOCALAPPDATA%\EpicGamesLauncher\Saved\webcache*", "category.app_epic"),
     *chromium_caches(r"%LOCALAPPDATA%\Steam\htmlcache\*", _STEAM),
     Location(r"%PROGRAMFILES(X86)%\Steam\depotcache", _STEAM),
@@ -93,6 +98,13 @@ _LEGACY_LOCATIONS = (
     *chromium_caches(_NEW_TEAMS + r"\EBWebView\Default", "category.app_teams"),
     Location(r"%LOCALAPPDATA%\Spotify\Data", "category.app_spotify"),
     Location(_SPOTIFY_STORE + r"\Data", "category.app_spotify"),
+    *(
+        location
+        for root in (r"%LOCALAPPDATA%\Spotify", _SPOTIFY_STORE)
+        for profile in ("Browser", "Default")
+        for location in chromium_caches(rf"{root}\{profile}", "category.app_spotify")
+    ),
+    Location(_SPOTIFY_STORE + r"\component_crx_cache", "category.app_spotify"),
     Location(_TELEGRAM + r"\cache", "category.app_telegram"),
     Location(_TELEGRAM + r"\media_cache", "category.app_telegram"),
     Location(r"%APPDATA%\Zoom\logs", "category.app_zoom"),

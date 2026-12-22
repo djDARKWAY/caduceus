@@ -9,6 +9,8 @@ import pytest
 
 from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.free_space import (
+    app_caches,
+    cleaner,
     developer_caches,
     recent_history,
     system_caches,
@@ -103,3 +105,52 @@ def test_no_jump_list_is_touched_because_the_pinned_items_live_in_them(
 
     assert jump_list.exists()
     assert not shortcut.exists()
+
+
+_APP_CACHES = {
+    "category.app_google_earth": r"Profile\AppData\LocalLow\Google\GoogleEarth\Cache\db\a.ldb",
+    "category.app_office": r"Microsoft\Office\16.0\Wef\webview2\id\2\EBWebView\Default\Cache\a",
+    "category.app_clipchamp": r"Packages\Clipchamp.Clipchamp_yxz26nhyzhsrt\LocalState\EBWebView"
+    r"\Default\Cache\a",
+    "category.app_outlook": r"Microsoft\Olk\EBWebView\Default\Cache\a",
+    "category.asus_logs": r"ProgramData\ASUS\ARMOURY CRATE Diagnosis\Service\Service.log.1",
+    "category.expo_cache": r"Profile\.expo\expo-go\body.bin",
+    "category.gradle_jdk_archives": r"Profile\.gradle\jdks\jdk-17.zip",
+}
+_USER_DATA_BESIDE_THE_CACHES = (
+    r"Profile\AppData\LocalLow\Google\GoogleEarth\myplaces.kml",
+    r"Profile\AppData\LocalLow\Google\GoogleEarth\Cache\pro_cookies.dat",
+    r"Microsoft\Office\16.0\Wef\sideloaded\manifest.xml",
+    r"Packages\Clipchamp.Clipchamp_yxz26nhyzhsrt\LocalState\EBWebView\Default\IndexedDB\project",
+    r"Microsoft\Olk\Attachments\contract.docx",
+    r"ProgramData\ASUS\ARMOURY CRATE Diagnosis\Service\settings.ini",
+    r"Profile\.expo\state.json",
+    r"Profile\.gradle\jdks\jdk-17\bin\java.exe",
+)
+
+
+def test_the_new_caches_are_removed_and_the_user_data_beside_them_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "Profile"))
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
+    monkeypatch.setattr(cleaner, "is_admin", lambda: True)
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
+    caches = [make_old_file(tmp_path, name) for name in _APP_CACHES.values()]
+    kept = [make_old_file(tmp_path, name) for name in _USER_DATA_BESIDE_THE_CACHES]
+    locations = [
+        location
+        for module in (app_caches, system_caches, developer_caches)
+        for location in module.LOCATIONS
+        if location.label_key in _APP_CACHES
+    ]
+    # Só se corre o que aponta para a pasta do teste: o resto apagaria no PC a sério
+    assert all(
+        location.path.startswith(("%LOCALAPPDATA%", "%USERPROFILE%", "%PROGRAMDATA%"))
+        for location in locations
+    )
+
+    clean_locations(locations, lambda _: None)
+
+    assert [path for path in caches if path.exists()] == []
+    assert [path for path in kept if not path.exists()] == []

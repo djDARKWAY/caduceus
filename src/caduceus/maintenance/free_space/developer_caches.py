@@ -1,22 +1,25 @@
 r"""
 Limpar as caches de programação
 
-Apaga as caches de pacotes do npm, do pnpm, do Yarn, do Bun, do pip, do uv, do Poetry, do Composer,
-do pre-commit, do NuGet, do Gradle, do Cargo, do Go e do Dart, os navegadores e binários
-descarregados pelo Playwright, pelo Cypress, pelo Puppeteer, pelo Electron e pelo node-gyp, a cache
-de pacotes do Unity, a Derived Data Cache do Unreal Engine, as versões do Gradle, os runtimes do
-Codex, os binários do MongoDB, a cache do Android Studio, a cache de componentes do Visual Studio
-as caches dos IDE da JetBrains (que se reconstroem com uma nova indexação) e as versões antigas das
-extensões do VS Code. Poupa os ambientes virtuais do Poetry, que vivem dentro da cache, e não mexe
-na do Dart enquanto houver ferramentas instaladas globalmente, que dependem dela. Os pacotes
-voltam a ser descarregados na próxima compilação ou instalação (sem rede, essa falha). Não mexe
-nos projetos, nos `node_modules` nem na pasta `.nuget\packages`. O que não está instalado é
-ignorado.
+Apaga as caches de pacotes do npm, do pnpm, do Yarn, do Bun, do pip, do uv, do Poetry, do
+Composer, do pre-commit, do NuGet, do Gradle, do Cargo, do Go e do Dart, os navegadores e binários
+descarregados pelo Playwright, pelo Cypress, pelo Puppeteer, pelo Electron e pelo node-gyp, a
+cache de pacotes do Unity, a Derived Data Cache do Unreal Engine, as versões do Gradle, os
+runtimes do Codex, os binários do MongoDB, a cache do Android Studio, a cache de componentes do
+Visual Studio as caches dos IDE da JetBrains (que se reconstroem com uma nova indexação) e as
+versões antigas das extensões do VS Code. Apaga ainda a base de dados do IntelliSense do C/C++, a
+cache do DotSlash, os arquivos dos JDK descarregados pelo Gradle, os registos dos seus processos
+em segundo plano e as caches do SonarQube e do Expo. Poupa os ambientes virtuais do Poetry, que
+vivem dentro da cache, e não mexe na do Dart enquanto houver ferramentas instaladas globalmente,
+que dependem dela. Os pacotes voltam a ser descarregados na próxima compilação ou instalação (sem
+rede, essa falha). Não mexe nos projetos, nos `node_modules` nem na pasta `.nuget\packages`. O que
+não está instalado é ignorado.
 """
 
 import os
 from pathlib import Path
 
+from caduceus.config import LOG_MIN_AGE_HOURS
 from caduceus.maintenance.actions import Outcome, Report
 from caduceus.maintenance.free_space.cleaner import (
     Location,
@@ -84,6 +87,40 @@ LOCATIONS = (
     Location(r"%USERPROFILE%\.cache\pre-commit", "category.pre_commit_cache"),
     Location(r"%LOCALAPPDATA%\Unity\cache\packages", "category.unity_cache"),
     Location(r"%LOCALAPPDATA%\UnrealEngine\Common\DerivedDataCache", "category.unreal_cache"),
+    Location(
+        r"%LOCALAPPDATA%\Microsoft\vscode-cpptools",
+        "category.cpptools_cache",
+        processes=("Code", "Code - Insiders", "Cursor", "cpptools", "cpptools-srv"),
+    ),
+    # O DotSlash só vê se o executável existe: um artefacto apagado a meias nunca se repara
+    Location(r"%LOCALAPPDATA%\dotslash\*", "category.dotslash_cache", whole=True),
+    # Só os arquivos descarregados: os JDK já extraídos ficam
+    Location(
+        r"%USERPROFILE%\.gradle\jdks",
+        "category.gradle_jdk_archives",
+        pattern="*.zip",
+        min_age_hours=24,
+        files_only=True,
+    ),
+    Location(
+        r"%USERPROFILE%\.gradle\daemon\*",
+        "category.gradle_logs",
+        pattern="*.out.log",
+        min_age_hours=LOG_MIN_AGE_HOURS,
+        files_only=True,
+    ),
+    Location(r"%USERPROFILE%\.sonar\cache", "category.sonar_cache", processes=("java", "javaw")),
+    *(
+        Location(rf"%USERPROFILE%\.expo\{folder}", "category.expo_cache")
+        for folder in (
+            "expo-go",
+            "android-apk-cache",
+            "template-cache",
+            "schema-cache",
+            "versions-cache",
+            "native-modules-cache",
+        )
+    ),
 )
 
 

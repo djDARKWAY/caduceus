@@ -2,11 +2,12 @@
 Pastas de software desinstalado
 
 Procura as pastas que software conhecido deixa para trás (lançadores de jogos, utilitários de
-periféricos, antivírus). Só se olha para os fabricantes da lista abaixo, porque uma pasta
-desconhecida sem programa registado não prova nada. A pasta só é proposta quando nada indica que o
-software está instalado: nem um programa registado com o nome dele, nem um executável que exista
-dentro das suas pastas e que um programa, um serviço ou um processo use. Se o Windows não deixar
-verificar, não se propõe nada. Volta a verificar-se tudo antes de apagar.
+periféricos, antivírus, ferramentas de programação e outras aplicações). Só se olha para os
+fabricantes da lista abaixo, porque uma pasta desconhecida sem programa registado não prova nada.
+A pasta só é proposta quando nada indica que o software está instalado: nem um programa registado
+com o nome dele, nem um executável que exista dentro das suas pastas e que um programa, um serviço
+ou um processo use. Se o Windows não deixar verificar, não se propõe nada. Volta a verificar-se
+tudo antes de apagar.
 """
 
 import os
@@ -76,6 +77,16 @@ VENDORS = (
     Vendor(("BlueStacks", "BlueStacks_nxt"), ("BlueStacks",)),
     Vendor(("Adobe",), ("Adobe",)),
     Vendor(("Autodesk",), ("Autodesk", "AutoCAD")),
+    # O instalador do TikTok LIVE Studio fica numa pasta com o número da aplicação
+    Vendor(("TikTok LIVE Studio", "app_shell_cache_8311"), ("TikTok LIVE Studio",)),
+    Vendor(("JetBrains",), ("JetBrains",)),
+    Vendor(
+        ("hydralauncher", "gg.hydralauncher.installer", "hydralauncher-updater"),
+        ("Hydra", "hydralauncher"),
+    ),
+    Vendor(("ClickUp",), ("ClickUp",)),
+    Vendor(("Antigravity", "Antigravity IDE", "antigravity-updater"), ("Antigravity",)),
+    Vendor(("Thunderstore Mod Manager",), ("Thunderstore", "Overwolf")),
 )
 _VENDOR_BY_FOLDER = {name.casefold(): vendor for vendor in VENDORS for name in vendor.folders}
 

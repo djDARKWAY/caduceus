@@ -1,3 +1,6 @@
+import os
+import shutil
+import subprocess
 import uuid
 import winreg
 from collections.abc import Callable, Iterator
@@ -20,6 +23,23 @@ def _keep_the_real_log_and_durations_untouched(
     monkeypatch.setattr(ignored, "_path", lambda: folder / "ignored-warnings.json")
     monkeypatch.setattr(history, "_path", lambda: folder / "last-analyses.json")
     monkeypatch.setattr(reports, "reports_folder", lambda: folder / "reports")
+
+
+@pytest.fixture
+def start_program() -> Iterator[Callable[[Path], subprocess.Popen[bytes]]]:
+    """Põe a correr, no caminho indicado, um executável (uma cópia do ping) até ao fim do teste."""
+    processes: list[subprocess.Popen[bytes]] = []
+
+    def start(path: Path) -> subprocess.Popen[bytes]:
+        shutil.copy(Path(os.environ["WINDIR"]) / "System32" / "PING.EXE", path)
+        process = subprocess.Popen([path, "-n", "30", "127.0.0.1"], stdout=subprocess.DEVNULL)
+        processes.append(process)
+        return process
+
+    yield start
+    for process in processes:
+        process.kill()
+        process.wait()
 
 
 def _delete_tree(path: str) -> None:

@@ -31,7 +31,7 @@ from caduceus.maintenance.apps.winget_upgrades import (
     update_apps,
 )
 from caduceus.maintenance.disk_usage import DiskUsage, Entry, show_in_explorer
-from caduceus.maintenance.free_space import app_caches, browser_caches
+from caduceus.maintenance.free_space import app_caches, app_versions, browser_caches
 from caduceus.maintenance.free_space.android_folders import (
     AndroidFolder,
     delete_android_folders,
@@ -59,10 +59,12 @@ from caduceus.maintenance.free_space.node_modules import (
 from caduceus.maintenance.free_space.orphan_caches import Orphan, delete_orphans, find_orphans
 from caduceus.maintenance.free_space.personal_files import (
     DuplicateGroup,
+    app_data_roots,
     delete_duplicates,
     delete_empty_folders,
     empty_folder_roots,
     find_duplicates,
+    find_empty_app_data_folders,
     find_empty_folders,
     personal_folders,
 )
@@ -493,11 +495,17 @@ def _cache_menu(title: str, locations: Sequence[Location]) -> Menu:
     )
 
 
-CACHE_LOCATIONS = (*browser_caches.LOCATIONS, *app_caches.LOCATIONS)
+def cache_locations() -> tuple[Location, ...]:
+    """As caches dos navegadores e das aplicações, com as versões antigas que há agora."""
+    return (
+        *browser_caches.LOCATIONS,
+        *app_caches.LOCATIONS,
+        *app_versions.old_version_locations(),
+    )
 
 
 def caches_menu() -> Menu:
-    return _cache_menu("cleanup.cache.title", CACHE_LOCATIONS)
+    return _cache_menu("cleanup.cache.title", cache_locations())
 
 
 def _android_item(folder: AndroidFolder) -> MenuItem:
@@ -589,8 +597,9 @@ def duplicate_files_menu() -> Menu:
 
 
 def empty_folders_menu() -> Menu:
-    roots = empty_folder_roots()
-    folders = {f"empty:{path}": path for path in find_empty_folders(roots)}
+    roots, app_data = empty_folder_roots(), app_data_roots()
+    found = (*find_empty_folders(roots), *find_empty_app_data_folders(app_data))
+    folders = {f"empty:{path}": path for path in found}
     items = tuple(
         MenuItem(
             key,
@@ -609,7 +618,9 @@ def empty_folders_menu() -> Menu:
         cells_are_estimates=False,
         batch=lambda marked: MenuItem(
             "cleanup.empty_folders",
-            action=delete_empty_folders([folders[item.label_key] for item in marked], roots),
+            action=delete_empty_folders(
+                [folders[item.label_key] for item in marked], (*roots, *app_data)
+            ),
             confirm_key="cleanup.selected.confirm",
         ),
     )

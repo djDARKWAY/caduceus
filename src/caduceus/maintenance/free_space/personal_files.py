@@ -3,7 +3,8 @@ Duplicados e pastas vazias
 
 Deteção e remoção conservadora. Os duplicados procuram-se só nas pastas pessoais, e só entre
 ficheiros do utilizador com o mesmo nome e o mesmo conteúdo. As pastas vazias procuram-se nas
-pastas pessoais e nos discos fixos; de cada árvore de pastas vazias mostra-se só a de cima.
+pastas pessoais e nos discos fixos; de cada árvore de pastas vazias mostra-se só a de cima. No
+AppData só contam as pastas do primeiro nível, vazias há algum tempo.
 """
 
 import ctypes
@@ -13,6 +14,7 @@ import os
 import re
 import stat
 import struct
+import time
 import winreg
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
+from caduceus.config import APP_DATA_EMPTY_MIN_AGE_DAYS
 from caduceus.maintenance.actions import Action, Outcome, Report, Step
 from caduceus.maintenance.cancellation import checkpoint
 from caduceus.maintenance.free_space.recycle_bin import fixed_drives
@@ -78,6 +81,11 @@ _WINDOWS_OWNED = {
     "ssh",
 }
 _PROGRAM_FOLDER_VARIABLES = ("ProgramFiles", "ProgramFiles(x86)", "ProgramData")
+# No primeiro nível do AppData, o que o Windows e os instaladores contam encontrar, mesmo vazio
+_APP_DATA_KEPT = frozenset(
+    {"microsoft", "packages", "programs", "publishers", "temp", "virtualstore"}
+)
+_SECONDS_PER_DAY = 86400
 # Só conteúdo do utilizador. Os ficheiros de dados e de configuração das aplicações (presets, dados
 # de jogos, código) repetem-se de propósito, e apagar uma «cópia» estraga a aplicação
 _USER_FILE_TYPES = frozenset(
@@ -405,6 +413,11 @@ def _program_folders() -> frozenset[Path]:
     return frozenset(Path(value) for value in values if value)
 
 
+def _app_data() -> Path | None:
+    profile = os.environ.get("USERPROFILE")
+    return Path(profile) / "AppData" if profile else None
+
+
 def _protected(path: Path, programs: frozenset[Path]) -> bool:
     """Se a procura de pastas vazias não pode entrar em `path`."""
     name = path.name.casefold()
@@ -419,14 +432,17 @@ def _protected(path: Path, programs: frozenset[Path]) -> bool:
 
 def _safe_folder(path: Path, root: Path) -> bool:
     """Se `path` está dentro de `root` (ou é `root`) e nada no caminho o impede de ser lido ou
-    apagado. O ProgramData vem oculto do Windows, e isso não o torna inseguro."""
+    apagado. O ProgramData e o AppData vêm ocultos do Windows, e isso não os torna inseguros."""
     if path != root and root not in path.parents:
         return False
     programs = _program_folders()
     parts = (path, *path.parents)
     if any(root in part.parents and _protected(part, programs) for part in parts):
         return False
-    return all(_safe_info(part, allow_hidden=part in programs) is not None for part in parts)
+    hidden_by_windows = programs | {_app_data()}
+    return all(
+        _safe_info(part, allow_hidden=part in hidden_by_windows) is not None for part in parts
+    )
 
 
 def _listing(path: Path) -> list[os.DirEntry[str]] | None:
@@ -492,6 +508,38 @@ def find_empty_folders(roots: Sequence[Path]) -> list[Path]:
         if _safe_folder(root, root):
             visit(root, 0, True)
     return list(found)
+
+
+def app_data_roots() -> tuple[Path, ...]:
+    app_data = _app_data()
+    if app_data is None:
+        return ()
+    return tuple(app_data / name for name in ("Local", "LocalLow", "Roaming"))
+
+
+def _untouched_since(folders: Sequence[Path], cutoff: float) -> bool:
+    try:
+        return all(folder.lstat().st_mtime <= cutoff for folder in folders)
+    except OSError:
+        return False
+
+
+def find_empty_app_data_folders(roots: Sequence[Path]) -> list[Path]:
+    """As pastas do primeiro nível de cada raiz que estão vazias por inteiro e sem alterações há
+    `APP_DATA_EMPTY_MIN_AGE_DAYS` dias. Mais abaixo não se procura: as pastas vazias que as
+    aplicações têm lá dentro fazem parte delas."""
+    cutoff = time.time() - APP_DATA_EMPTY_MIN_AGE_DAYS * _SECONDS_PER_DAY
+    found: list[Path] = []
+    for root in roots:
+        for entry in _listing(root) or ():
+            checkpoint()
+            path = Path(entry.path)
+            if entry.name.casefold() in _APP_DATA_KEPT or _allowed_root(path, [root]) is None:
+                continue
+            tree = _empty_tree(path, root)
+            if tree and _untouched_since(tree, cutoff):
+                found.append(path)
+    return found
 
 
 def _empty_directory_handle(path: Path, *, delete: bool) -> bool:

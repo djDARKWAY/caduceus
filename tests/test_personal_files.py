@@ -1,5 +1,7 @@
+import ctypes
 import os
 import stat
+import time
 from pathlib import Path
 
 import pytest
@@ -190,3 +192,38 @@ def test_empty_folder_with_new_data_stream_is_preserved(personal_root: Path) -> 
         pytest.skip("File system has no alternate data streams")
     assert personal_files.delete_empty_folders(found, [personal_root])(lambda _: None).items == 0
     assert stream.read_bytes() == b"unique"
+
+
+def make_old(*folders: Path) -> None:
+    old = time.time() - 90 * 86400
+    for folder in folders:
+        os.utime(folder, (old, old))
+
+
+def test_only_old_empty_top_folders_of_app_data_are_listed_and_removed(
+    personal_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("USERPROFILE", str(personal_root))
+    app_data = personal_root / "AppData"
+    local = app_data / "Local"
+    gone = local / "Gone" / "cache"
+    gone.mkdir(parents=True)
+    make_old(gone, gone.parent)
+    recent = local / "JustCreated"
+    recent.mkdir()
+    kept = local / "Temp"  # o Windows conta encontrá-la
+    kept.mkdir()
+    used = local / "App"
+    (used / "plugins").mkdir(parents=True)
+    (used / "app.dat").write_bytes(b"x")
+    make_old(kept, used / "plugins", used)
+    # Como o AppData a sério, que vem oculto
+    assert ctypes.windll.kernel32.SetFileAttributesW(str(app_data), stat.FILE_ATTRIBUTE_HIDDEN)
+
+    found = personal_files.find_empty_app_data_folders([local])
+
+    assert found == [local / "Gone"]
+    outcome = personal_files.delete_empty_folders(found, [local])(lambda _: None)
+    assert outcome.items == 2 and not outcome.failures
+    assert not (local / "Gone").exists()
+    assert (used / "plugins").is_dir() and recent.is_dir() and kept.is_dir()

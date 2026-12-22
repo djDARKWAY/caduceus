@@ -4,6 +4,7 @@ Limpar as caches do sistema
 Apaga as transferências do Windows Update e da Otimização da Entrega, os relatórios de erros
 antigos e as caches do Windows e de shaders. Limpa ainda os restos de instaladores de drivers
 da NVIDIA e da AMD e as atualizações descarregadas pela NVIDIA App e pelo Logitech G HUB. Apaga
+os registos antigos do ASUS Armoury Crate. Apaga
 também os registos e a cache de análises do Windows Defender (sem tocar na quarentena) e a cache de
 tipos de letra do Windows. Nunca toca nos anexos abertos pelo Outlook.
 O Windows, o Defender e os jogos voltam a criar as caches quando precisam.
@@ -75,6 +76,15 @@ LOCATIONS = (
         _DRIVERS,
         min_age_hours=LOG_MIN_AGE_HOURS,
         needs_admin=True,
+    ),
+    # Há uma pasta por componente, e só saem os registos (`.log`, `.log.1`, `.log.bak`)
+    Location(
+        r"%PROGRAMDATA%\ASUS\ARMOURY CRATE Diagnosis\*",
+        "category.asus_logs",
+        pattern="*.log*",
+        min_age_hours=LOG_MIN_AGE_HOURS,
+        needs_admin=True,
+        files_only=True,
     ),
     Location(_DEFENDER + r"\Support", "category.defender_cache", needs_admin=True),
     Location(

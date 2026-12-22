@@ -46,6 +46,9 @@ _AUTODESK = (
     "setup",
 )
 _SKETCHUP = ("SketchUp", "LayOut", "Style Builder")
+_OFFICE = ("WINWORD", "EXCEL", "POWERPNT", "OUTLOOK", "ONENOTE", "MSACCESS")
+_OFFICE_WEBVIEW = r"%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\webview2"
+_CLIPCHAMP = r"%LOCALAPPDATA%\Packages\Clipchamp.Clipchamp_yxz26nhyzhsrt\LocalState"
 _AFFINITY = (
     "Designer",
     "Photo",
@@ -131,6 +134,34 @@ APP_LOCATIONS = (
         )
         for app in ("Designer", "Photo", "Publisher")
     ),
+    # A base de dados da cache não se pode apagar a meias, por isso não tem idade mínima
+    Location(
+        r"%USERPROFILE%\AppData\LocalLow\Google\GoogleEarth\Cache",
+        "category.app_google_earth",
+        min_age_hours=0,
+        keep=("pro_cookies.dat",),
+        processes=("googleearth",),
+    ),
+    # Do Office só saem as caches: a pasta `Wef` também tem os suplementos instalados à mão
+    *(
+        location
+        for depth in (r"*", r"*\*", r"*\*\*")
+        for location in web_cache(
+            rf"{_OFFICE_WEBVIEW}\{depth}\EBWebView\Default", "category.app_office", _OFFICE
+        )
+    ),
+    *web_cache(rf"{_CLIPCHAMP}\EBWebView\Default", "category.app_clipchamp", ("Clipchamp",)),
+    *web_cache(r"%LOCALAPPDATA%\Microsoft\Olk\EBWebView\Default", "category.app_outlook", ("olk",)),
+    logs(r"%LOCALAPPDATA%\Microsoft\Olk\logs", "category.app_outlook", ("olk",)),
+    *web_cache(r"%LOCALAPPDATA%\Claude-Data\claude_*", "category.app_claude", ("claude",)),
+    logs(r"%LOCALAPPDATA%\Claude\logs", "category.app_claude", ("claude",)),
+    Location(
+        r"%LOCALAPPDATA%\com.teraflopping.xrevive\logs",
+        "category.app_xrevive",
+        min_age_hours=LOG_MIN_AGE_HOURS,
+        processes=("xrevive",),
+    ),
+    *web_cache(r"%APPDATA%\MongoDB Compass", "category.app_mongodb_compass", ("MongoDBCompass",)),
 )
 
 _TOR = ("firefox", "tor", "torbrowser")

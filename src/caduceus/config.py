@@ -48,6 +48,7 @@ CLEANUP_MIN_AGE_HOURS = 1   # idade mínima dos ficheiros removidos pelo motor d
 LOG_MIN_AGE_HOURS     = 24  # registos de diagnóstico do Windows
 DURATION_SAMPLES       = 5  # execuções de cada limpeza de que se guarda a duração
 NODE_MODULES_IDLE_DAYS = 90 # sem alterações há tantos dias, o projeto conta como parado
+APP_DATA_EMPTY_MIN_AGE_DAYS = 30 # uma pasta vazia do AppData mais recente do que isto fica
 
 # ==============================================================================
 # 6. STARTUP

@@ -5,7 +5,8 @@ O motor comum às ações que apagam ficheiros: recebe uma lista de locais, apag
 deles e devolve o resultado. Regras: nunca apaga a própria pasta do local, nunca segue atalhos nem
 junções (e recusa um local que seja um, ou esteja dentro de um), salta os ficheiros em uso ou
 protegidos, ignora o que for mais recente do que a idade mínima do local, e salta os locais que
-exigem administrador quando o Caduceus não o é.
+exigem administrador quando o Caduceus não o é. Num local marcado como `whole`, cada pasta apaga-se
+inteira ou nada.
 """
 
 import contextlib
@@ -28,6 +29,7 @@ from caduceus.maintenance.powershell import json_records, run_powershell
 
 _SECONDS_PER_HOUR = 3600
 _LINK_OR_OFFLINE = 0x400 | 0x1000 | 0x40000 | 0x400000
+_LOADABLE = (".exe", ".dll", ".node")
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,7 @@ class Location:
     files_only: bool = False
     keep: tuple[str, ...] = ()  # nomes que nunca se apagam (sem distinguir maiúsculas)
     processes: tuple[str, ...] = ()  # só se limpa com estas aplicações fechadas
+    whole: bool = False  # cada pasta apaga-se inteira ou nada, seja qual for a idade
 
 
 def running_process_names() -> set[str] | None:
@@ -143,7 +146,7 @@ def _remove(path: Path, cutoff: float | None) -> _Stats:
 
 
 def _cutoff(location: Location, now: float) -> float | None:
-    if not location.min_age_hours:
+    if location.whole or not location.min_age_hours:
         return None
     return now - location.min_age_hours * _SECONDS_PER_HOUR
 
@@ -215,9 +218,37 @@ def _retry_as_writable(function: Callable[[str], object], path: str, _: BaseExce
         function(path)
 
 
+def _is_loaded(path: str) -> bool:
+    """O Windows recusa abrir para escrita um executável ou uma biblioteca que está carregada."""
+    try:
+        if not os.stat(path).st_mode & stat.S_IWRITE:
+            os.chmod(path, stat.S_IWRITE)  # um ficheiro só de leitura também a recusaria
+        with open(path, "rb+"):
+            return False
+    except OSError:
+        return True
+
+
+def is_in_use(folder: Path) -> bool:
+    """Se há um programa a correr de dentro da pasta, ou uma biblioteca dela carregada."""
+    for current, folders, files in os.walk(f"\\\\?\\{folder}"):
+        folders[:] = [n for n in folders if not os.path.isjunction(os.path.join(current, n))]
+        if any(
+            _is_loaded(os.path.join(current, name))
+            for name in files
+            if name.lower().endswith(_LOADABLE)
+        ):
+            return True
+    return False
+
+
 def delete_whole_folder(folder: Path) -> tuple[int, Path | None] | None:
-    """Apaga a pasta inteira ou nada: com um ficheiro aberto lá dentro o Windows recusa mudar-lhe o
-    nome. Devolve os bytes apagados e o que sobrou, se sobrou algo, ou None se está em uso."""
+    """Apaga a pasta inteira ou nada. Devolve os bytes apagados e o que sobrou, se sobrou algo, ou
+    None se está em uso."""
+    # O Windows deixa mudar o nome a uma pasta com um programa a correr lá dentro, por isso esse
+    # caso verifica-se antes. Com um ficheiro de dados aberto, é a mudança de nome que é recusada
+    if is_in_use(folder):
+        return None
     aside = folder.with_name(f"{folder.name}.caduceus-delete")
     try:
         os.rename(folder, aside)
@@ -228,6 +259,20 @@ def delete_whole_folder(folder: Path) -> tuple[int, Path | None] | None:
     if aside.exists():
         return size - folder_size(aside), aside
     return size, None
+
+
+def _remove_whole(folder: Path) -> tuple[_Stats, Path | None]:
+    """Apaga a pasta inteira ou nada. Devolve o que apagou e o que ficou, se ficou algo."""
+    try:
+        if _is_behind_a_link(folder):
+            return _Stats(), None
+    except OSError:
+        return _Stats(), folder
+    deleted = delete_whole_folder(folder)
+    if deleted is None:
+        return _Stats(), folder
+    size, leftover = deleted
+    return _Stats(items=0 if leftover else 1, bytes_freed=size), leftover
 
 
 def _roots(location: Location) -> list[Path]:
@@ -330,7 +375,7 @@ def clean_locations(locations: Sequence[Location], report: Report) -> Outcome:
     now = time.time()
     admin_required: list[str] = []
     failures: list[str] = []
-    work: list[tuple[Path, float | None, str]] = []
+    work: list[tuple[Path, float | None, Location]] = []
     totals: dict[str, _Stats] = {}
     admin_categories: set[str] = set()
     idle = idle_locations(locations)
@@ -356,15 +401,26 @@ def clean_locations(locations: Sequence[Location], report: Report) -> Outcome:
             totals.setdefault(location.label_key, _Stats())
             if location.needs_admin:
                 admin_categories.add(location.label_key)
-            work += [(entry, cutoff, location.label_key) for entry in entries]
+            work += [(entry, cutoff, location) for entry in entries]
 
-    for done, (entry, cutoff, label_key) in enumerate(work):
+    for done, (entry, cutoff, location) in enumerate(work):
         report(Step("cleanup.cleaning.step", done, len(work), {"path": str(entry)}))
-        removed = _remove(entry, cutoff)
-        if removed.items:
+        if location.whole and os.path.isdir(entry):
+            removed, left = _remove_whole(entry)
+            if left:
+                failures.append(str(left))
+        else:
+            removed = _remove(entry, cutoff)
+        if removed.items or removed.bytes_freed:
             record_deleted(entry, removed.bytes_freed)
-        totals[label_key] += removed
-    return _outcome(totals, admin_categories, tuple(failures), tuple(admin_required))
+        totals[location.label_key] += removed
+    # Vários locais podem partilhar a mesma pasta, que só se indica uma vez
+    return _outcome(
+        totals,
+        admin_categories,
+        tuple(dict.fromkeys(failures)),
+        tuple(dict.fromkeys(admin_required)),
+    )
 
 
 def _outcome(

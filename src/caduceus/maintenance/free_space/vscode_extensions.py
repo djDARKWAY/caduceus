@@ -12,10 +12,8 @@ import shutil
 from pathlib import Path
 
 from caduceus.maintenance.actions import Outcome, Report, Row, Step
-from caduceus.maintenance.free_space.cleaner import folder_size
+from caduceus.maintenance.free_space.cleaner import folder_size, is_in_use
 from caduceus.maintenance.log import record_deleted
-
-_LOADABLE = (".exe", ".dll", ".node")
 
 
 def _extensions_folder() -> Path:
@@ -55,19 +53,6 @@ def old_versions() -> list[Path]:
     ]
 
 
-def _is_in_use(folder: Path) -> bool:
-    # O Windows não deixa abrir para escrita um executável ou uma biblioteca que está carregada
-    for current, _folders, files in os.walk(folder):
-        for name in files:
-            if name.lower().endswith(_LOADABLE):
-                try:
-                    with open(os.path.join(current, name), "rb+"):
-                        pass
-                except OSError:
-                    return True
-    return False
-
-
 def estimate_old_extensions() -> int:
     return sum(folder_size(path) for path in old_versions())
 
@@ -78,7 +63,7 @@ def clean_old_extensions(report: Report) -> Outcome:
     failures: list[str] = []
     for done, path in enumerate(versions):
         report(Step("cleanup.cleaning.step", done, len(versions), {"path": str(path)}))
-        if _is_in_use(path):
+        if is_in_use(path):
             failures.append(str(path))
             continue
         size = folder_size(path)
