@@ -38,9 +38,9 @@ def locations_of(programs: Sequence[Software]) -> tuple[Location, ...]:
     )
 
 
-def folders(root: str, *names: str) -> tuple[Location, ...]:
+def folders(root: str, *names: str, whole: bool = False) -> tuple[Location, ...]:
     """Um local por cada pasta de `names` dentro de `root`."""
-    return tuple(Location(rf"{root}\{name}") for name in names)
+    return tuple(Location(rf"{root}\{name}", whole=whole) for name in names)
 
 
 def web_cache(profile: str) -> tuple[Location, ...]:

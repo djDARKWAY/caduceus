@@ -3,6 +3,10 @@ Catálogo de programação
 
 As caches de pacotes, ferramentas e IDE que a limpeza das caches de programação apaga, todas de
 uma vez. Os projetos, os ambientes virtuais e o que está instalado ficam.
+
+Onde há pacotes extraídos ou programas, cada pasta apaga-se inteira ou fica inteira (`whole`).
+Ficheiro a ficheiro, os que estão em uso e os recentes ficavam sozinhos, e a ferramenta dava a
+pasta como completa.
 """
 
 from caduceus.config import LOG_MIN_AGE_HOURS
@@ -18,18 +22,24 @@ _CONDA_PACKAGES = tuple(
 )
 
 SOFTWARE = (
-    Software("category.npm_cache", "npm cache", (Location(r"%LOCALAPPDATA%\npm-cache"),)),
+    Software(
+        "category.npm_cache", "npm cache", (Location(r"%LOCALAPPDATA%\npm-cache", whole=True),)
+    ),
     Software(
         "category.pnpm_cache",
         "pnpm cache",
-        folders("%LOCALAPPDATA%", r"pnpm\store", "pnpm-cache"),
+        folders("%LOCALAPPDATA%", r"pnpm\store", "pnpm-cache", whole=True),
     ),
     Software(
         "category.yarn_cache",
         "Yarn cache",
-        folders(r"%LOCALAPPDATA%\Yarn", "Cache", r"Berry\cache"),
+        folders(r"%LOCALAPPDATA%\Yarn", "Cache", r"Berry\cache", whole=True),
     ),
-    Software("category.bun_cache", "Bun cache", (Location(r"%USERPROFILE%\.bun\install\cache"),)),
+    Software(
+        "category.bun_cache",
+        "Bun cache",
+        (Location(r"%USERPROFILE%\.bun\install\cache", whole=True),),
+    ),
     Software(
         "category.composer_cache",
         "Composer cache",
@@ -41,12 +51,16 @@ SOFTWARE = (
         "NuGet cache",
         folders(r"%LOCALAPPDATA%\NuGet", "v3-cache", "plugins-cache"),
     ),
-    Software("category.gradle_cache", "Gradle cache", (Location(r"%USERPROFILE%\.gradle\caches"),)),
+    Software(
+        "category.gradle_cache",
+        "Gradle cache",
+        (Location(r"%USERPROFILE%\.gradle\caches", whole=True),),
+    ),
     # Uma distribuição apagada a meio fica estragada: só com o Gradle e o Android Studio fechados
     Software(
         "category.gradle_wrapper",
         "Gradle versions",
-        (Location(r"%USERPROFILE%\.gradle\wrapper\dists", pattern="gradle-*"),),
+        (Location(r"%USERPROFILE%\.gradle\wrapper\dists", pattern="gradle-*", whole=True),),
         processes=("java", "javaw", "studio64"),
     ),
     Software(
@@ -61,7 +75,7 @@ SOFTWARE = (
     Software(
         "category.codex_runtimes",
         "Codex runtimes",
-        (Location(r"%USERPROFILE%\.cache\codex-runtimes"),),
+        (Location(r"%USERPROFILE%\.cache\codex-runtimes", whole=True),),
         processes=("codex",),
     ),
     Software(
@@ -73,9 +87,9 @@ SOFTWARE = (
     Software(
         "category.cargo_cache",
         "Cargo cache",
-        folders(r"%USERPROFILE%\.cargo\registry", "cache", "src"),
+        folders(r"%USERPROFILE%\.cargo\registry", "cache", "src", whole=True),
     ),
-    Software("category.uv_cache", "uv cache", (Location(r"%LOCALAPPDATA%\uv\cache"),)),
+    Software("category.uv_cache", "uv cache", (Location(r"%LOCALAPPDATA%\uv\cache", whole=True),)),
     Software(
         "category.poetry_cache",
         "Poetry cache",
@@ -89,7 +103,9 @@ SOFTWARE = (
             Location(r"%USERPROFILE%\go\pkg\mod\cache\download"),
         ),
     ),
-    Software("category.dart_cache", "Dart cache", (Location(r"%LOCALAPPDATA%\Pub\Cache"),)),
+    Software(
+        "category.dart_cache", "Dart cache", (Location(r"%LOCALAPPDATA%\Pub\Cache", whole=True),)
+    ),
     Software(
         "category.visual_studio_cache",
         "Visual Studio component cache",
@@ -109,35 +125,37 @@ SOFTWARE = (
     Software(
         "category.playwright_cache",
         "Playwright browsers",
-        folders("%LOCALAPPDATA%", "ms-playwright", "ms-playwright-go"),
+        folders("%LOCALAPPDATA%", "ms-playwright", "ms-playwright-go", whole=True),
     ),
     Software(
-        "category.cypress_cache", "Cypress cache", (Location(r"%LOCALAPPDATA%\Cypress\Cache"),)
+        "category.cypress_cache",
+        "Cypress cache",
+        (Location(r"%LOCALAPPDATA%\Cypress\Cache", whole=True),),
     ),
     Software(
         "category.puppeteer_cache",
         "Puppeteer browsers",
-        (Location(r"%USERPROFILE%\.cache\puppeteer"),),
+        (Location(r"%USERPROFILE%\.cache\puppeteer", whole=True),),
     ),
     Software(
         "category.electron_cache",
         "Electron downloads",
-        folders("%LOCALAPPDATA%", r"electron\Cache", r"electron-builder\Cache"),
+        folders("%LOCALAPPDATA%", r"electron\Cache", r"electron-builder\Cache", whole=True),
     ),
     Software(
         "category.node_gyp_cache",
         "node-gyp cache",
-        (Location(r"%LOCALAPPDATA%\node-gyp\Cache"),),
+        (Location(r"%LOCALAPPDATA%\node-gyp\Cache", whole=True),),
     ),
     Software(
         "category.pre_commit_cache",
         "pre-commit cache",
-        (Location(r"%USERPROFILE%\.cache\pre-commit"),),
+        (Location(r"%USERPROFILE%\.cache\pre-commit", whole=True),),
     ),
     Software(
         "category.unity_cache",
         "Unity package cache",
-        (Location(r"%LOCALAPPDATA%\Unity\cache\packages"),),
+        (Location(r"%LOCALAPPDATA%\Unity\cache\packages", whole=True),),
     ),
     Software(
         "category.unreal_cache",
@@ -220,16 +238,20 @@ SOFTWARE = (
         "Android SDK cache",
         (Location(r"%USERPROFILE%\.android\cache"),),
     ),
-    Software("category.prisma_cache", "Prisma cache", (Location(r"%USERPROFILE%\.cache\prisma"),)),
+    Software(
+        "category.prisma_cache",
+        "Prisma cache",
+        (Location(r"%USERPROFILE%\.cache\prisma", whole=True),),
+    ),
     Software(
         "category.corepack_cache",
         "Corepack cache",
-        (Location(r"%LOCALAPPDATA%\node\corepack\v1"),),
+        (Location(r"%LOCALAPPDATA%\node\corepack\v1", whole=True),),
     ),
     Software(
         "category.deno_cache",
         "Deno cache",
-        (Location(r"%LOCALAPPDATA%\deno"),),
+        (Location(r"%LOCALAPPDATA%\deno", whole=True),),
         processes=("deno",),
     ),
     Software(
@@ -255,6 +277,7 @@ SOFTWARE = (
             "schema-cache",
             "versions-cache",
             "native-modules-cache",
+            whole=True,
         ),
     ),
     # Só o índice e os arquivos `.gem`: as bibliotecas instaladas estão ao lado, na `gems`

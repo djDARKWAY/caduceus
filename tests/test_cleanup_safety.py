@@ -1,8 +1,9 @@
 """Regressões: o que as limpezas apagavam e é do utilizador."""
 
 import os
+import subprocess
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,29 @@ def test_poetry_environments_survive(tmp_path: Path) -> None:
 
     assert environment.exists()
     assert not download.exists()
+
+
+def test_corepack_in_use_is_not_left_half_deleted(
+    tmp_path: Path, start_program: Callable[[Path], subprocess.Popen[bytes]]
+) -> None:
+    version = tmp_path / "node" / "corepack" / "v1" / "pnpm" / "12.21.0"
+    script = make_old_file(version, r"dist\pnpm.mjs")
+    start_program(version / "pnpm-native.exe")
+
+    clean(developer.LOCATIONS, r"%LOCALAPPDATA%\node\corepack\v1")
+
+    assert script.exists()
+
+
+def test_corepack_recent_marker_does_not_outlive_its_files(tmp_path: Path) -> None:
+    # O Corepack extrai os ficheiros com a data de 1985 e escreve o `.corepack` na hora
+    version = tmp_path / "node" / "corepack" / "v1" / "pnpm" / "12.21.0"
+    make_old_file(version, r"dist\pnpm.mjs")
+    (version / ".corepack").write_text("{}")
+
+    clean(developer.LOCATIONS, r"%LOCALAPPDATA%\node\corepack\v1")
+
+    assert not (version / ".corepack").exists()
 
 
 def test_outlook_attachments_survive(tmp_path: Path) -> None:
