@@ -51,6 +51,24 @@ def test_only_old_unrecognised_folders_listed(
     assert found() == {"Game": "saves", "Library": "database", "Plain": None}
 
 
+@pytest.mark.usefixtures("installed")
+def test_locallow_is_listed() -> None:
+    make_file(Path(os.environ["USERPROFILE"]) / "AppData" / "LocalLow" / "OldStudio")
+
+    assert found() == {"OldStudio": None}
+
+
+def test_only_the_publisher_word_recognises_a_spaced_name(
+    installed: Callable[..., None],
+) -> None:
+    local = Path(os.environ["LOCALAPPDATA"])
+    for name in ("Hogwarts Legacy", "Vendor Product", "com.other.vendor"):
+        make_file(local / name)
+    installed("vendor", "legacy")
+
+    assert found() == {"Hogwarts Legacy": None}
+
+
 def test_failed_windows_check_lists_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     make_file(Path(os.environ["LOCALAPPDATA"]) / "Gone")
     monkeypatch.setattr(unknown_folders, "_evidence", lambda: None)

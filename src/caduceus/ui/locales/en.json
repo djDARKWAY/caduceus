@@ -592,7 +592,7 @@
   "cleanup.leftover.result": "Uninstalled software folders",
   "cleanup.leftover.item": "{path}\nNo installed program, service or process of this vendor was found. The whole folder is removed, so check it first: it may still hold settings, saves or games.",
   "cleanup.unknown_folders": "Folders with no installed app",
-  "cleanup.unknown_folders.description": "Lists the folders in AppData Local and Roaming that nothing installed on this PC recognises and that haven't changed for {days} days. That is not proof they are leftovers: they may hold saved games, databases or programs that don't register themselves. Nothing is selected for you, and what you select goes to the Recycle Bin.",
+  "cleanup.unknown_folders.description": "Lists the folders in AppData Local, LocalLow and Roaming that nothing installed on this PC recognises and that haven't changed for {days} days. That is not proof they are leftovers: they may hold saved games, databases or programs that don't register themselves. Nothing is selected for you, and what you select goes to the Recycle Bin.",
   "cleanup.unknown.title": "FOLDERS WITH NO INSTALLED APP",
   "cleanup.unknown.item": "{path}\nNothing installed was recognised for this folder. Press V to see what it holds. It is checked again before it is moved to the Recycle Bin.",
   "cleanup.unknown.column.holds": "Holds",

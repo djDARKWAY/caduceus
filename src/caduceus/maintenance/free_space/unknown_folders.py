@@ -1,11 +1,11 @@
 """
 Pastas sem programa instalado
 
-No primeiro nível de %LOCALAPPDATA% e %APPDATA%, as pastas que nada no PC reconhece (programas
-registados e aplicações da Store, executáveis instalados, serviços, processos, atalhos e o PATH) e
-sem alterações há `UNKNOWN_FOLDER_MIN_AGE_DAYS` dias. Isso não prova que sejam restos: podem
-guardar jogos gravados, bases de dados ou programas que não se registam. Por isso não vêm marcadas,
-dizem o que têm dentro e vão para a reciclagem.
+No primeiro nível de %LOCALAPPDATA%, %APPDATA% e LocalLow, as pastas que nada no PC reconhece
+(programas registados e aplicações da Store, executáveis instalados, serviços, processos, atalhos e
+o PATH) e sem alterações há `UNKNOWN_FOLDER_MIN_AGE_DAYS` dias. Isso não prova que sejam restos:
+podem guardar jogos gravados, bases de dados ou programas que não se registam. Por isso não vêm
+marcadas, dizem o que têm dentro e vão para a reciclagem.
 """
 
 import os
@@ -28,7 +28,9 @@ from caduceus.maintenance.log import record_deleted
 from caduceus.maintenance.performance.executable_info import maker_and_product
 from caduceus.maintenance.powershell import json_records, run_powershell
 
-_ROOT_VARIABLES = ("LOCALAPPDATA", "APPDATA")
+_ROOTS = (r"%LOCALAPPDATA%", r"%APPDATA%", r"%USERPROFILE%\AppData\LocalLow")
+# O princípio de um identificador como «com.empresa.produto»
+_DOMAIN_PREFIXES = frozenset({"app", "com", "io", "net", "org"})
 # Do Windows e dos instaladores, mesmo sem programa com esse nome
 _SYSTEM_FOLDERS = APP_DATA_KEPT | {
     "crashdumps",
@@ -180,10 +182,15 @@ def _is_recognised(folder: Path, evidence: _Evidence) -> bool:
         return True
     if len(name) >= 6 and any(name in other for other in evidence.names):
         return True
-    # Identificadores como «com.empresa.produto» ou «Editor Produto»
-    parts = [part for part in re.split(r"[._ -]+", folder.name.casefold()) if part]
-    return len(parts) > 1 and any(
-        len(part) >= 4 and part not in _GENERIC_WORDS and part in evidence.words for part in parts
+    # Em «Editor Produto» só o editor identifica: «Hogwarts Legacy» não é de quem tem «legacy»
+    # no nome. Num «com.empresa.produto», identificam a empresa e o produto
+    parts = [_normal(part) for part in re.split(r"[._ -]+", folder.name) if part]
+    if len(parts) < 2:
+        return False
+    identifying = parts[1:] if parts[0] in _DOMAIN_PREFIXES and "." in folder.name else parts[:1]
+    return any(
+        len(part) >= 4 and part not in _GENERIC_WORDS and part in evidence.words
+        for part in identifying
     )
 
 
@@ -224,8 +231,8 @@ def find_unknown_folders() -> list[UnknownFolder]:
         return []
     cutoff = time.time() - UNKNOWN_FOLDER_MIN_AGE_DAYS * _SECONDS_PER_DAY
     found: list[UnknownFolder] = []
-    for variable in _ROOT_VARIABLES:
-        for folder in subfolders(Path(os.path.expandvars(f"%{variable}%"))):
+    for root in _ROOTS:
+        for folder in subfolders(Path(os.path.expandvars(root))):
             if (
                 folder.name.casefold() in _SYSTEM_FOLDERS
                 or leftovers.is_known_folder(folder.name)
