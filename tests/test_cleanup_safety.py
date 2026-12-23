@@ -226,3 +226,24 @@ def test_new_caches_go_and_user_data_stays(tmp_path: Path, monkeypatch: pytest.M
 
     assert [path for path in caches if path.exists()] == []
     assert [path for path in kept if not path.exists()] == []
+
+
+def test_clipchamp_graphics_caches_go_and_projects_stay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
+    root = r"Packages\Clipchamp.Clipchamp_yxz26nhyzhsrt\LocalState\EBWebView"
+    caches = [
+        make_old_file(tmp_path, rf"{root}\{folder}\a")
+        for folder in ("GrShaderCache", "ShaderCache", "GPUPersistentCache", "component_crx_cache")
+    ]
+    kept = [
+        make_old_file(tmp_path, rf"{root}\Default\{folder}\a")
+        for folder in ("IndexedDB", "File System", "Local Storage", "Network")
+    ]
+    locations = [item for item in apps.LOCATIONS if item.label_key == "category.app_clipchamp"]
+
+    clean_locations(locations, lambda _: None)
+
+    assert not any(path.exists() for path in caches)
+    assert all(path.exists() for path in kept)

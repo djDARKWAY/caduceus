@@ -771,7 +771,16 @@ SOFTWARE = (
     Software(
         "category.app_clipchamp",
         "Clipchamp cache",
-        web_cache(rf"{_CLIPCHAMP}\EBWebView\Default"),
+        (
+            *web_cache(rf"{_CLIPCHAMP}\EBWebView\Default"),
+            *folders(
+                rf"{_CLIPCHAMP}\EBWebView",
+                "GrShaderCache",
+                "ShaderCache",
+                "GPUPersistentCache",
+                "component_crx_cache",
+            ),
+        ),
         processes=("Clipchamp",),
     ),
     Software(
