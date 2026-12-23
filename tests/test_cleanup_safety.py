@@ -122,6 +122,13 @@ _APP_CACHES = {
     "category.rubygems_cache": r"Profile\.gem\ruby\3.4.0\cache\rake.gem",
     "category.bazel_cache": r"Profile\_bazel_me\cache\repos\v1\content_addressable\sha256\a\file",
     "category.ccache": r"ccache\0\a",
+    "category.app_fivem": r"FiveM\FiveM.app\data\server-cache\cache_a",
+    "category.app_hoyoplay": r"Roaming\Cognosphere\HYP\1_0\fedata\Cache\a",
+    "category.app_wargaming": r"ProgramData\Wargaming.net\GameCenter\cache\a",
+    "category.app_filmora": r"Profile\Documents\Wondershare\Wondershare Filmora\Render\a.mp4",
+    "category.app_vegas": r"VEGAS Pro\22.0\vegas.log",
+    "category.selenium_cache": r"Profile\.cache\selenium\chromedriver\win64\1\driver",
+    "category.webdriver_manager_cache": r"Profile\.wdm\drivers\chromedriver\driver",
 }
 _USER_DATA_BESIDE_THE_CACHES = (
     r"Profile\AppData\LocalLow\Google\GoogleEarth\myplaces.kml",
@@ -143,6 +150,14 @@ _USER_DATA_BESIDE_THE_CACHES = (
     r"Profile\.gem\ruby\3.4.0\gems\rake\rake.rb",
     r"Profile\_bazel_me\cache\repos\v1\contents\a\file",
     r"ccache\ccache.conf",
+    r"FiveM\FiveM.app\data\server-cache\game\dlc.rpf",
+    r"FiveM\FiveM.app\data\nui-storage\Default\Local Storage\a.ldb",
+    r"FiveM\FiveM.app\data\game-storage\common.rpf",
+    r"Roaming\Cognosphere\HYP\1_0\fedata\settings.json",
+    r"ProgramData\Wargaming.net\GameCenter\preferences.xml",
+    r"Profile\Documents\Wondershare\Wondershare Filmora\Projects\film.wfp",
+    r"VEGAS Pro\22.0\recovery.veg.bak",
+    r"Profile\.cache\selenium\se-config.toml",
 )
 
 

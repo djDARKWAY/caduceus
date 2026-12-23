@@ -9,6 +9,8 @@ from caduceus.config import LOG_MIN_AGE_HOURS
 from caduceus.maintenance.free_space.catalog.software import Software, folders, locations_of
 from caduceus.maintenance.free_space.cleaner import Location
 
+_WEBDRIVERS = ("chromedriver", "geckodriver", "msedgedriver")
+
 _CONDA_PACKAGES = tuple(
     rf"{base}\{name}\pkgs"
     for base in ("%USERPROFILE%", "%LOCALAPPDATA%")
@@ -267,6 +269,22 @@ SOFTWARE = (
             ),
         ),
         processes=("ruby",),
+    ),
+    # A `se-config.toml` é a configuração que o utilizador escreveu
+    Software(
+        "category.selenium_cache",
+        "Selenium drivers and browsers",
+        (Location(r"%USERPROFILE%\.cache\selenium", keep=("se-config.toml",), whole=True),),
+        processes=("selenium-manager", *_WEBDRIVERS),
+    ),
+    Software(
+        "category.webdriver_manager_cache",
+        "webdriver-manager drivers",
+        (
+            Location(r"%USERPROFILE%\.wdm", pattern="drivers", whole=True),
+            Location(r"%USERPROFILE%\.wdm", pattern="drivers.json", files_only=True),
+        ),
+        processes=_WEBDRIVERS,
     ),
     Software(
         "category.scoop_cache",

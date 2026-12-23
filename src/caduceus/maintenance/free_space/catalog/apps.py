@@ -36,6 +36,8 @@ _NVIDIA_CACHES = (
     r"Default\GPUCache",
 )
 _AFFINITY_APPS = ("Designer", "Photo", "Publisher")
+_FIVEM = r"%LOCALAPPDATA%\FiveM\FiveM.app"
+_WARGAMING = r"%PROGRAMDATA%\Wargaming.net\GameCenter"
 _ABLETON_EDITIONS = ("Suite", "Standard", "Intro", "Lite", "Trial", "Beta")
 _ITUNES_DATA = (
     r"%APPDATA%\Apple Computer\iTunes",
@@ -500,6 +502,67 @@ SOFTWARE = (
             for folder in ("Logs", "Dumps")
         ),
         processes=("Amazon Games", "Amazon Games UI", "Amazon Games Services"),
+    ),
+    # Só o que se volta a descarregar dos servidores: a `nui-storage` guarda as definições que cada
+    # servidor grava, e a `game-storage` os ficheiros do jogo
+    Software(
+        "category.app_fivem",
+        "FiveM server cache and logs",
+        (
+            Location(_FIVEM + r"\data\server-cache", min_age_hours=0, keep=("game",)),
+            Location(_FIVEM + r"\data\server-cache-priv", min_age_hours=0),
+            logs(_FIVEM + r"\logs"),
+            Location(_FIVEM + r"\crashes", min_age_hours=LOG_MIN_AGE_HOURS),
+        ),
+        processes=("FiveM", "FiveM_GTAProcess", "FiveM_ChromeBrowser"),
+    ),
+    Software(
+        "category.app_hoyoplay",
+        "HoYoPlay cache",
+        web_cache(r"%APPDATA%\Cognosphere\HYP\*\fedata"),
+        processes=("HYP",),
+    ),
+    Software(
+        "category.app_wargaming",
+        "Wargaming Game Center",
+        (Location(_WARGAMING + r"\cache"), logs(_WARGAMING + r"\logs", "*")),
+        processes=("wgc",),
+    ),
+    # Só a `Render`: a `Temp`, noutra pasta, guarda cópias de segurança dos projetos
+    Software(
+        "category.app_filmora",
+        "Filmora render files",
+        (Location(r"%USERPROFILE%\Documents\Wondershare\Wondershare Filmora\Render"),),
+        processes=("Wondershare Filmora", "Filmora"),
+    ),
+    # Na pasta temporária do Vegas há projetos por recuperar: só saem os registos
+    Software(
+        "category.app_vegas",
+        "Vegas Pro logs",
+        (
+            logs(r"%LOCALAPPDATA%\VEGAS Pro\*"),
+            logs(r"%LOCALAPPDATA%\Sony\Vegas Pro\*"),
+        ),
+    ),
+    Software(
+        "category.app_camtasia",
+        "Camtasia logs",
+        (
+            logs(r"%APPDATA%\TechSmith\CamtasiaStudio\Logs", "*"),
+            logs(r"%LOCALAPPDATA%\TechSmith\Logs", "*"),
+        ),
+        processes=("CamtasiaStudio", "Camtasia"),
+    ),
+    # Os instaladores apaga-os o próprio Native Access, e ficam numa pasta partilhada
+    Software(
+        "category.app_native_access",
+        "Native Access cache and logs",
+        (
+            Location(r"%LOCALAPPDATA%\Native Instruments\Native Access*\Cache"),
+            Location(r"%LOCALAPPDATA%\Cache\Native Instruments\Native Access\Cache"),
+            logs(r"%LOCALAPPDATA%\Cache\Native Instruments\Native Access"),
+        ),
+        processes=("Native Access",),
     ),
     Software(
         "category.app_godot",
