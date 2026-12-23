@@ -19,5 +19,7 @@ def test_missing_text_falls_back_to_english(monkeypatch: pytest.MonkeyPatch) -> 
     partial = {"language.name": "Partial", "a": "X"}
     monkeypatch.setattr(i18n, "_language_codes", lambda: ["en", "xx"])
     monkeypatch.setattr(i18n, "_read_locale", lambda code: english if code == "en" else partial)
+    monkeypatch.setattr(i18n, "software_names", lambda: {"a": "Program", "c": "C"})
 
-    assert load_texts("xx") == {"language.name": "Partial", "a": "X", "b": "B"}
+    # Um idioma pode traduzir o nome que vem do catálogo
+    assert load_texts("xx") == {"language.name": "Partial", "a": "X", "b": "B", "c": "C"}

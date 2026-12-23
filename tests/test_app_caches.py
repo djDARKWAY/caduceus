@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from caduceus.maintenance.free_space import app_caches, cleaner
+from caduceus.maintenance.free_space import cleaner
+from caduceus.maintenance.free_space.catalog import apps
 
 
 def test_running_apps_and_user_data_are_kept(
@@ -21,16 +22,16 @@ def test_running_apps_and_user_data_are_kept(
         file.write_bytes(b"keep")
         old = time.time() - 172800
         os.utime(file, (old, old))
-    locations = tuple(loc for loc in app_caches.LOCATIONS if loc.label_key == "category.app_ea")
-    monkeypatch.setattr(app_caches, "LOCATIONS", locations)
+    locations = tuple(loc for loc in apps.LOCATIONS if loc.label_key == "category.app_ea")
+    monkeypatch.setattr(apps, "LOCATIONS", locations)
     assert cleaner.estimate_locations(locations) == 0
-    outcome = cleaner.clean_locations(app_caches.LOCATIONS, lambda _: None)
+    outcome = cleaner.clean_locations(apps.LOCATIONS, lambda _: None)
     assert outcome.items == 0 and outcome.failures
     assert cache.exists() and project.exists()
 
     monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
     assert cleaner.estimate_locations(locations) == 4
-    outcome = cleaner.clean_locations(app_caches.LOCATIONS, lambda _: None)
+    outcome = cleaner.clean_locations(apps.LOCATIONS, lambda _: None)
     assert outcome.items == 1
     assert not cache.exists() and project.exists()
 
@@ -39,7 +40,7 @@ def test_unknown_processes_skip_guarded_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(cleaner, "running_process_names", lambda: None)
-    guarded = tuple(location for location in app_caches.LOCATIONS if location.processes)
+    guarded = tuple(location for location in apps.LOCATIONS if location.processes)
     assert guarded
     assert cleaner.idle_locations(guarded) == ()
 
@@ -57,7 +58,7 @@ def test_tlauncher_backups_spare_the_worlds(
         os.utime(file, (0, 0))
     locations = tuple(
         location
-        for location in app_caches.LOCATIONS
+        for location in apps.LOCATIONS
         if location.label_key == "category.app_minecraft_backups"
     )
 
@@ -76,9 +77,7 @@ def test_lightroom_smart_previews_survive(tmp_path: Path, monkeypatch: pytest.Mo
         folder.mkdir(parents=True)
         (folder / "data.bin").write_bytes(b"data")
     locations = tuple(
-        location
-        for location in app_caches.LOCATIONS
-        if location.label_key == "category.app_lightroom"
+        location for location in apps.LOCATIONS if location.label_key == "category.app_lightroom"
     )
 
     cleaner.clean_locations(locations, lambda _: None)

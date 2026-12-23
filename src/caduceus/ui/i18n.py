@@ -2,13 +2,15 @@
 Traduções
 
 Descobre os idiomas em `locales/` e carrega os textos da interface. Juntar um idioma é
-juntar um ficheiro JSON: não é preciso alterar código.
+juntar um ficheiro JSON: não é preciso alterar código. Os nomes dos programas vêm do catálogo das
+limpezas, e um idioma pode traduzi-los usando a mesma chave.
 """
 
 import json
 from importlib import resources
 
 from caduceus.config import FALLBACK_LANGUAGE
+from caduceus.maintenance.free_space.catalog import software_names
 
 Texts = dict[str, str]
 
@@ -37,4 +39,4 @@ def available_languages() -> dict[str, str]:
 def load_texts(language: str) -> Texts:
     if language not in _language_codes():
         raise ValueError(f"Unsupported language: {language}")
-    return _read_locale(FALLBACK_LANGUAGE) | _read_locale(language)
+    return software_names() | _read_locale(FALLBACK_LANGUAGE) | _read_locale(language)

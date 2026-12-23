@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from caduceus.maintenance.free_space import browser_caches, cleaner
+from caduceus.maintenance.free_space import cleaner
+from caduceus.maintenance.free_space.catalog import browsers
 
 
 def make_file(root: Path, name: str) -> Path:
@@ -36,7 +37,7 @@ def test_graphics_caches_go_and_user_data_stays(
     passwords = make_file(tmp_path, rf"{root}\Default\Login Data")
     offline = make_file(tmp_path, rf"{root}\Default\Service Worker\CacheStorage\data.bin")
 
-    outcome = cleaner.clean_locations(browser_caches.LOCATIONS, lambda _: None)
+    outcome = cleaner.clean_locations(browsers.LOCATIONS, lambda _: None)
 
     assert not any(file.exists() for file in caches)
     assert cookies.exists() and passwords.exists() and offline.exists()

@@ -6,6 +6,7 @@ import pytest
 
 from caduceus.controllers.menu_model import Menu
 from caduceus.controllers.menus import MAIN_MENU
+from caduceus.maintenance.free_space.catalog import apps, browsers, developer, software_names
 from caduceus.ui.assets import NAME_WIDTH
 from caduceus.ui.render import CONFIRM_HINTS, HINTS, NOTICE_HINTS, OUTCOME_HINTS, VERSION_LABEL
 
@@ -41,7 +42,16 @@ def menu_text_keys(menu: Menu) -> set[str]:
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_translation_has_the_same_keys_as_english(language: str) -> None:
-    assert read_locale(language).keys() == read_locale("en").keys()
+    # O nome de um programa vem do catálogo: um idioma pode traduzi-lo, mas não é obrigado
+    assert read_locale(language).keys() - software_names().keys() == read_locale("en").keys()
+
+
+def test_each_software_name_lives_in_one_place() -> None:
+    programs = (*apps.SOFTWARE, *browsers.SOFTWARE, *developer.SOFTWARE)
+    keys = [program.label_key for program in programs]
+
+    assert len(keys) == len(set(keys))
+    assert not set(keys) & read_locale("en").keys()
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

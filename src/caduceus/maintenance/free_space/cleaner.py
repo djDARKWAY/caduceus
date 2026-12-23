@@ -35,7 +35,7 @@ _LOADABLE = (".exe", ".dll", ".node")
 @dataclass(frozen=True)
 class Location:
     path: str
-    label_key: str
+    label_key: str = ""  # vazia no catálogo: preenche-a o programa a que o local pertence
     pattern: str = "*"
     min_age_hours: int = CLEANUP_MIN_AGE_HOURS
     needs_admin: bool = False
@@ -307,18 +307,6 @@ def cleaned_folders(locations: Sequence[Location]) -> tuple[str, ...]:
         for location in locations
         if location.pattern == "*"
         for root in _roots(location)
-    )
-
-
-# As pastas de cache que as aplicações baseadas no Chromium guardam dentro de cada perfil. A `Code
-# Cache` já inclui a `Code Cache\js`
-_CHROMIUM_CACHE_FOLDERS = ("Cache", "Code Cache", "GPUCache")
-
-
-def chromium_caches(profile_folder: str, label_key: str) -> tuple[Location, ...]:
-    """Os locais de cache de um perfil de uma aplicação baseada no Chromium."""
-    return tuple(
-        Location(rf"{profile_folder}\{folder}", label_key) for folder in _CHROMIUM_CACHE_FOLDERS
     )
 
 

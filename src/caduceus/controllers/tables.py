@@ -32,10 +32,7 @@ from caduceus.maintenance.apps.winget_upgrades import (
 )
 from caduceus.maintenance.disk_usage import DiskUsage, Entry, show_in_explorer
 from caduceus.maintenance.free_space import (
-    app_caches,
     app_versions,
-    browser_caches,
-    developer_caches,
     system_caches,
     temp_and_logs,
 )
@@ -44,6 +41,7 @@ from caduceus.maintenance.free_space.android_folders import (
     delete_android_folders,
     find_android_folders,
 )
+from caduceus.maintenance.free_space.catalog import apps, browsers, developer
 from caduceus.maintenance.free_space.cleaner import (
     Location,
     clean_locations,
@@ -512,12 +510,12 @@ def cache_locations() -> tuple[Location, ...]:
     """As caches dos navegadores e das aplicações, com as versões antigas e as caches sem nome na
     lista que há agora."""
     named = (
-        *browser_caches.LOCATIONS,
-        *app_caches.LOCATIONS,
+        *browsers.LOCATIONS,
+        *apps.LOCATIONS,
         *app_versions.old_version_locations(),
     )
     # O que as outras opções do menu já limpam não entra outra vez
-    others = (*developer_caches.LOCATIONS, *system_caches.LOCATIONS, *temp_and_logs.LOCATIONS)
+    others = (*developer.LOCATIONS, *system_caches.LOCATIONS, *temp_and_logs.LOCATIONS)
     return (*named, *structural_cache_locations((*named, *others)))
 
 

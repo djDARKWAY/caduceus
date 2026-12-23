@@ -9,12 +9,12 @@ import pytest
 
 from caduceus.maintenance.actions import Outcome
 from caduceus.maintenance.free_space import (
-    app_caches,
     cleaner,
     developer_caches,
     recent_history,
     system_caches,
 )
+from caduceus.maintenance.free_space.catalog import apps, developer
 from caduceus.maintenance.free_space.cleaner import Location, clean_locations
 
 
@@ -42,7 +42,7 @@ def test_poetry_environments_survive(tmp_path: Path) -> None:
     environment = make_old_file(cache, r"virtualenvs\app-py3.12\Scripts\python.exe")
     download = make_old_file(cache, r"artifacts\package.whl")
 
-    clean(developer_caches.LOCATIONS, r"%LOCALAPPDATA%\pypoetry\Cache")
+    clean(developer.LOCATIONS, r"%LOCALAPPDATA%\pypoetry\Cache")
 
     assert environment.exists()
     assert not download.exists()
@@ -61,10 +61,8 @@ def test_outlook_attachments_survive(tmp_path: Path) -> None:
 
 @pytest.fixture
 def only_dart(monkeypatch: pytest.MonkeyPatch) -> None:
-    dart = tuple(
-        loc for loc in developer_caches.LOCATIONS if loc.label_key == "category.dart_cache"
-    )
-    monkeypatch.setattr(developer_caches, "LOCATIONS", dart)
+    dart = tuple(loc for loc in developer.LOCATIONS if loc.label_key == "category.dart_cache")
+    monkeypatch.setattr(developer, "LOCATIONS", dart)
     monkeypatch.setattr(developer_caches, "clean_old_extensions", lambda _: Outcome(0, 0))
     monkeypatch.setattr(developer_caches, "estimate_old_extensions", lambda: 0)
 
@@ -136,7 +134,7 @@ def test_new_caches_go_and_user_data_stays(tmp_path: Path, monkeypatch: pytest.M
     kept = [make_old_file(tmp_path, name) for name in _USER_DATA_BESIDE_THE_CACHES]
     locations = [
         location
-        for module in (app_caches, system_caches, developer_caches)
+        for module in (apps, system_caches, developer)
         for location in module.LOCATIONS
         if location.label_key in _APP_CACHES
     ]

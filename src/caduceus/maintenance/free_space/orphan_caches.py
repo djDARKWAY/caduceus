@@ -12,33 +12,15 @@ from pathlib import Path
 from caduceus.config import SETTINGS_FOLDER
 from caduceus.maintenance.actions import Action, Outcome, Report, Step
 from caduceus.maintenance.apps.installed_programs import InstalledProgram, list_installed_programs
-from caduceus.maintenance.free_space import app_caches, browser_caches
+from caduceus.maintenance.free_space.catalog import apps, browsers
 from caduceus.maintenance.free_space.cleaner import Location, clean_locations, estimate_locations
 from caduceus.maintenance.free_space.recycle_bin import fixed_drives
 from caduceus.maintenance.powershell import json_records, run_powershell
 
 _FAMILIES = {
-    "ea app": "category.app_ea",
-    "battle.net": "category.app_battle_net",
-    "gog galaxy": "category.app_gog",
-    "riot client": "category.app_riot",
-    "rockstar games launcher": "category.app_rockstar",
-    "davinci resolve": "category.app_resolve",
-    "capcut": "category.app_capcut",
-    "adobe after effects": "category.app_after_effects",
-    "blender": "category.app_blender",
-    "autodesk": "category.app_autodesk",
-    "sketchup": "category.app_sketchup",
-    "affinity": "category.app_affinity",
-    "discord": "category.app_discord",
-    "slack": "category.app_slack",
-    "spotify": "category.app_spotify",
-    "notion": "category.app_notion",
-    "obsidian": "category.app_obsidian",
-    "postman": "category.app_postman",
-    "librewolf": "category.browser_librewolf",
-    "waterfox": "category.browser_waterfox",
-    "arc": "category.browser_arc",
+    program.uninstall_name: program.label_key
+    for program in (*apps.SOFTWARE, *browsers.SOFTWARE)
+    if program.uninstall_name
 }
 _UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 _REGISTRY_ROOTS = (
@@ -219,7 +201,7 @@ def _verified(evidence: Evidence) -> str | None:
 def _locations(category: str) -> tuple[Location, ...]:
     return tuple(
         location
-        for location in (*app_caches.LOCATIONS, *browser_caches.LOCATIONS)
+        for location in (*apps.LOCATIONS, *browsers.LOCATIONS)
         if location.label_key == category
         and location.path.upper().startswith(("%LOCALAPPDATA%\\", "%APPDATA%\\", "%USERPROFILE%\\"))
     )

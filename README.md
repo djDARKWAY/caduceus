@@ -266,3 +266,5 @@ caduceus/
 │   └── ui/          # Interface e traduções
 └── tests/           # Testes automatizados
 ```
+
+**Juntar um programa às limpezas.** Cada programa é uma entrada `Software` em `src/caduceus/maintenance/free_space/catalog/`, no ficheiro das aplicações (`apps.py`), dos navegadores (`browsers.py`) ou da programação (`developer.py`), com o nome mostrado, os locais e os processos que têm de estar fechados.

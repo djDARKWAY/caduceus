@@ -12,7 +12,8 @@ from caduceus.controllers.keys import Key
 from caduceus.controllers.menus import CLEANUP_MENU
 from caduceus.controllers.navigation import Navigation, press
 from caduceus.maintenance.actions import Outcome
-from caduceus.maintenance.free_space import app_caches, vscode_workspaces
+from caduceus.maintenance.free_space import cleaner, vscode_workspaces
+from caduceus.maintenance.free_space.catalog import apps
 from caduceus.maintenance.free_space.cleaner import clean_locations
 from caduceus.maintenance.free_space.vscode_extensions import clean_old_extensions
 from caduceus.maintenance.free_space.vscode_workspaces import (
@@ -37,7 +38,14 @@ def test_only_update_installers_are_deleted(
         path.write_text("x")
         os.utime(path, (old, old))
 
-    clean_locations(app_caches.UPDATE_LEFTOVERS, lambda _: None)
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
+    leftovers = [
+        location
+        for location in apps.LOCATIONS
+        if location.label_key == "category.app_update_leftovers"
+    ]
+
+    clean_locations(leftovers, lambda _: None)
 
     assert not any(path.exists() for path in garbage)
     assert all(path.exists() for path in kept)
