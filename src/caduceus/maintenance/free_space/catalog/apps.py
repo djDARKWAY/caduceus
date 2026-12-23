@@ -38,6 +38,8 @@ _NVIDIA_CACHES = (
 _AFFINITY_APPS = ("Designer", "Photo", "Publisher")
 _FIVEM = r"%LOCALAPPDATA%\FiveM\FiveM.app"
 _WARGAMING = r"%PROGRAMDATA%\Wargaming.net\GameCenter"
+_POWERTOYS = r"%LOCALAPPDATA%\Microsoft\PowerToys"
+_POWERTOYS_LOW = r"%USERPROFILE%\AppData\LocalLow\Microsoft\PowerToys"
 _ABLETON_EDITIONS = ("Suite", "Standard", "Intro", "Lite", "Trial", "Beta")
 _ITUNES_DATA = (
     r"%APPDATA%\Apple Computer\iTunes",
@@ -802,6 +804,142 @@ SOFTWARE = (
         "MongoDB Compass cache",
         web_cache(r"%APPDATA%\MongoDB Compass"),
         processes=("MongoDBCompass",),
+    ),
+    # Ao lado da `cache` e do `log` estão a biblioteca, as definições e as cópias de segurança
+    Software(
+        "category.app_jellyfin",
+        "Jellyfin cache and logs",
+        tuple(
+            location
+            for root in (r"%PROGRAMDATA%\Jellyfin\Server", r"%LOCALAPPDATA%\jellyfin")
+            for location in (
+                Location(rf"{root}\cache", keep=(".jellyfin-cache", "CACHEDIR.TAG")),
+                logs(rf"{root}\log"),
+            )
+        ),
+        processes=("jellyfin", "Jellyfin.Windows.Tray"),
+    ),
+    Software(
+        "category.app_emby",
+        "Emby Server cache and logs",
+        (
+            Location(r"%APPDATA%\Emby-Server\programdata\cache"),
+            logs(r"%APPDATA%\Emby-Server\programdata\logs", "*.txt"),
+        ),
+        processes=("EmbyServer", "EmbyTray"),
+    ),
+    # Só os livros convertidos para leitura: na raiz da `calibre-cache` estão também as posições de
+    # leitura do servidor e o estado do editor
+    Software(
+        "category.app_calibre",
+        "calibre book cache",
+        tuple(
+            Location(r"%LOCALAPPDATA%\calibre-cache", pattern=name, whole=True)
+            for name in ("ev2", "srvb")
+        ),
+        processes=("calibre", "calibre-parallel", "calibre-server", "ebook-viewer", "ebook-edit"),
+    ),
+    # Nunca a `Cache`: é a única cópia das etiquetas e classificações dos ficheiros sem XMP
+    Software(
+        "category.app_bridge",
+        "Adobe Bridge logs",
+        (
+            logs(r"%APPDATA%\Adobe\Bridge*"),
+            logs(r"%APPDATA%\Adobe\Bridge*\Logs"),
+        ),
+        processes=("Adobe Bridge",),
+    ),
+    Software(
+        "category.app_substance_painter",
+        "Substance 3D Painter logs",
+        (
+            logs(r"%LOCALAPPDATA%\Adobe\Adobe Substance 3D Painter", "log.txt"),
+            logs(r"%LOCALAPPDATA%\Allegorithmic\Substance Painter", "log.txt"),
+        ),
+        processes=("Adobe Substance 3D Painter", "Substance Painter"),
+    ),
+    # A `Download`, ao lado, guarda as capas da loja, que não vêm nos ficheiros de música
+    Software(
+        "category.app_itunes_artwork",
+        "iTunes artwork cache",
+        (Location(r"%USERPROFILE%\Music\iTunes\Album Artwork\Cache"),),
+        processes=("iTunes",),
+    ),
+    # Só as miniaturas: ao lado há máscaras, sequências e proxies de que os projetos precisam
+    Software(
+        "category.app_kdenlive",
+        "Kdenlive thumbnails",
+        folders(r"%LOCALAPPDATA%\kdenlive\cache\*", "audiothumbs", "videothumbs"),
+        processes=("kdenlive",),
+    ),
+    # Do Stream Deck ao Nextcloud, sem processos: estão sempre abertos, e os registos com um dia já
+    # não são escritos
+    Software(
+        "category.app_stream_deck",
+        "Elgato Stream Deck logs",
+        (logs(r"%APPDATA%\Elgato\StreamDeck\logs"),),
+    ),
+    Software(
+        "category.app_sharex",
+        "ShareX logs",
+        (logs(r"%USERPROFILE%\Documents\ShareX\Logs", "ShareX-Log-*.txt"),),
+    ),
+    Software(
+        "category.app_powertoys",
+        "PowerToys logs",
+        (
+            logs(rf"{_POWERTOYS}\Logs\*"),
+            logs(rf"{_POWERTOYS}\*\Logs"),
+            logs(rf"{_POWERTOYS}\*\Logs\*"),
+            logs(rf"{_POWERTOYS}\PowerToys Run\Logs\*", "*.txt"),
+            logs(rf"{_POWERTOYS_LOW}\logs\*"),
+            logs(rf"{_POWERTOYS_LOW}\logs\*\*"),
+        ),
+    ),
+    Software(
+        "category.app_icue",
+        "Corsair iCUE logs",
+        (
+            logs(r"%LOCALAPPDATA%\Corsair\CUE\logs"),
+            logs(r"%PROGRAMDATA%\Corsair\CUE\Service logs", "Service_Trace*.log"),
+        ),
+    ),
+    Software(
+        "category.app_steelseries",
+        "SteelSeries Engine logs",
+        (logs(r"%PROGRAMDATA%\SteelSeries\SteelSeries Engine*\Logs", "*.log*"),),
+    ),
+    # O `permanent_delete.log`, ao lado, diz que ficheiros a sincronização apagou de vez
+    Software(
+        "category.app_nextcloud",
+        "Nextcloud logs",
+        (logs(r"%APPDATA%\Nextcloud\logs", "*_nextcloud.log*"),),
+    ),
+    # A `user\backup` guarda cópias dos documentos, e a `uno_packages` as extensões instaladas
+    Software(
+        "category.app_libreoffice",
+        "LibreOffice logs and crash dumps",
+        (
+            logs(r"%APPDATA%\LibreOffice\*\cache"),
+            logs(r"%APPDATA%\LibreOffice\*\crash", "*.dmp"),
+        ),
+        processes=("soffice", "soffice.bin"),
+    ),
+    Software(
+        "category.app_sumatra",
+        "SumatraPDF thumbnails",
+        (Location(r"%LOCALAPPDATA%\SumatraPDF\sumatrapdfcache", pattern="*.png", files_only=True),),
+        processes=("SumatraPDF",),
+    ),
+    Software(
+        "category.app_virtualbox",
+        "VirtualBox logs",
+        (
+            logs(r"%USERPROFILE%\.VirtualBox", "*.log*"),
+            logs(r"%USERPROFILE%\VirtualBox VMs\*\Logs", "VBox*.log*"),
+            logs(r"%USERPROFILE%\VirtualBox VMs\*\*\Logs", "VBox*.log*"),
+        ),
+        processes=("VirtualBox", "VirtualBoxVM", "VBoxHeadless", "VBoxSVC"),
     ),
 )
 

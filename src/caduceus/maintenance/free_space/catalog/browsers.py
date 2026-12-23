@@ -26,6 +26,8 @@ _ROOT_CACHE_FOLDERS = (
     "DawnWebGPUCache",
     "GPUPersistentCache",
 )
+# Do Firefox, a `shader-cache` fica no perfil em `%APPDATA%` e as outras no de `%LOCALAPPDATA%`
+_GECKO_CACHES = ("cache2", "startupCache", "shader-cache")
 _CHROME = r"%LOCALAPPDATA%\Google\Chrome\User Data"
 _EDGE = r"%LOCALAPPDATA%\Microsoft\Edge\User Data"
 _BRAVE = r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data"
@@ -44,13 +46,17 @@ def _chromium(label_key: str, name: str, process: str, root: str, *profiles: str
 
 
 def _gecko(
-    label_key: str, name: str, process: str, *roots: str, uninstall_name: str = ""
+    label_key: str, name: str, process: str, folder: str, uninstall_name: str = ""
 ) -> Software:
-    """Um programa baseado no Firefox, com uma cache em cada perfil."""
+    """Um programa baseado no Firefox, com as caches em cada perfil."""
     return Software(
         label_key,
         name,
-        tuple(Location(rf"{root}\Profiles\*\cache2") for root in roots),
+        tuple(
+            location
+            for root in ("%LOCALAPPDATA%", "%APPDATA%")
+            for location in folders(rf"{root}\{folder}\Profiles\*", *_GECKO_CACHES)
+        ),
         processes=(process,),
         uninstall_name=uninstall_name,
     )
@@ -71,14 +77,14 @@ SOFTWARE = (
         _OPERA_GX,
         rf"{_OPERA_GX}\Default",
     ),
-    _gecko("category.browser_firefox", "Firefox", "firefox", r"%LOCALAPPDATA%\Mozilla\Firefox"),
-    _gecko("category.browser_zen", "Zen", "zen", r"%LOCALAPPDATA%\zen"),
-    _gecko("category.browser_floorp", "Floorp", "floorp", r"%LOCALAPPDATA%\Floorp"),
+    _gecko("category.browser_firefox", "Firefox", "firefox", r"Mozilla\Firefox"),
+    _gecko("category.browser_zen", "Zen", "zen", "zen"),
+    _gecko("category.browser_floorp", "Floorp", "floorp", "Floorp"),
     _gecko(
         "category.app_thunderbird",
         "Thunderbird cache",
         "thunderbird",
-        r"%LOCALAPPDATA%\Thunderbird",
+        "Thunderbird",
     ),
     Software(
         "category.browser_tor",
@@ -95,16 +101,14 @@ SOFTWARE = (
         "category.browser_librewolf",
         "LibreWolf",
         "librewolf",
-        r"%LOCALAPPDATA%\LibreWolf",
-        r"%APPDATA%\LibreWolf",
+        "LibreWolf",
         uninstall_name="librewolf",
     ),
     _gecko(
         "category.browser_waterfox",
         "Waterfox",
         "waterfox",
-        r"%LOCALAPPDATA%\Waterfox",
-        r"%APPDATA%\Waterfox",
+        "Waterfox",
         uninstall_name="waterfox",
     ),
     Software(

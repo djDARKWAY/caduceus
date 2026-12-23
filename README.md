@@ -124,12 +124,13 @@ The cleanups target the software below. The list keeps growing, and the [catalog
 - **Communication**: Discord, Microsoft Teams, New Outlook, Signal, Slack, Telegram, Webex Meetings, Zoom.
 - **Games and launchers**: Amazon Games, Battle.net, EA App, Epic Games Launcher, FiveM, GOG Galaxy, HoYoPlay, itch, Minecraft (including TLauncher backups), Playnite, Prism Launcher, Riot Client, Roblox, Rockstar Games Launcher, Steam, Ubisoft Connect, Wargaming Game Center.
 - **Emulators**: Cemu, Dolphin, PCSX2.
-- **Creative**: Ableton Live, Adobe Acrobat, Adobe media cache, Affinity, After Effects, Autodesk, Blender, Camtasia, CapCut, Clipchamp, DaVinci Resolve, Figma, Filmora, GIMP, Godot, HandBrake, Krita, Lightroom, Native Access, OBS Studio, Photoshop and Camera Raw, SketchUp, TikTok LIVE Studio, Vegas Pro.
-- **Media**: Kodi, Plex, Spotify, Stremio, VLC.
-- **Productivity and AI**: Claude, Notion, Obsidian, Office add-ins, Sublime Text.
-- **Cloud and downloads**: Dropbox, Google Drive, Hydra, iTunes (iPhone and iPad updates), JDownloader, MEGAsync, OneDrive, qBittorrent, uTorrent Web.
+- **Creative**: Ableton Live, Adobe Acrobat, Adobe Bridge, Adobe media cache, Affinity, After Effects, Autodesk, Blender, Camtasia, CapCut, Clipchamp, DaVinci Resolve, Figma, Filmora, GIMP, Godot, HandBrake, Kdenlive, Krita, Lightroom, Native Access, OBS Studio, Photoshop and Camera Raw, SketchUp, Substance 3D Painter, TikTok LIVE Studio, Vegas Pro.
+- **Media**: calibre, Emby Server, Jellyfin, Kodi, Plex, Spotify, Stremio, VLC.
+- **Productivity and AI**: Claude, LibreOffice, Notion, Obsidian, Office add-ins, ShareX, Sublime Text, SumatraPDF.
+- **Cloud and downloads**: Dropbox, Google Drive, Hydra, iTunes (artwork cache, iPhone and iPad updates), JDownloader, MEGAsync, Nextcloud, OneDrive, qBittorrent, uTorrent Web.
 - **Development**: Cursor, Docker Desktop, GitHub Desktop, MongoDB Compass, pgAdmin, Postman, VS Code, Windsurf.
 - **AI models and packages**: Conan, Hugging Face, Maven, PyTorch Hub.
+- **Peripherals and utilities**: Corsair iCUE, Elgato Stream Deck, PowerToys, SteelSeries Engine, VirtualBox.
 - **Other**: Google Earth, NVIDIA App, NVIDIA Overlay, xrevive.
 
 ### Browsers
