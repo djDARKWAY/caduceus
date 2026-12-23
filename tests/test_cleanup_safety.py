@@ -112,6 +112,16 @@ _APP_CACHES = {
     "category.asus_logs": r"ProgramData\ASUS\ARMOURY CRATE Diagnosis\Service\Service.log.1",
     "category.expo_cache": r"Profile\.expo\expo-go\body.bin",
     "category.gradle_jdk_archives": r"Profile\.gradle\jdks\jdk-17.zip",
+    "category.thumbnail_cache": r"Microsoft\Windows\Explorer\thumbcache_256.db",
+    "category.razer_logs": r"ProgramData\Razer\Synapse3\Log\Synapse3.log",
+    "category.app_dropbox": r"Profile\Dropbox\.dropbox.cache\old\a.tmp",
+    "category.app_qbittorrent": r"qBittorrent\cache\a",
+    "category.app_itunes": r"Roaming\Apple Computer\iTunes\iPhone Software Updates\iPhone.ipsw",
+    "category.app_gimp": r"GIMP\3.0\gegl-swap-123-1.dat",
+    "category.app_cemu": r"Roaming\Cemu\shaderCache\precompiled\a.bin",
+    "category.rubygems_cache": r"Profile\.gem\ruby\3.4.0\cache\rake.gem",
+    "category.bazel_cache": r"Profile\_bazel_me\cache\repos\v1\content_addressable\sha256\a\file",
+    "category.ccache": r"ccache\0\a",
 }
 _USER_DATA_BESIDE_THE_CACHES = (
     r"Profile\AppData\LocalLow\Google\GoogleEarth\myplaces.kml",
@@ -122,12 +132,24 @@ _USER_DATA_BESIDE_THE_CACHES = (
     r"ProgramData\ASUS\ARMOURY CRATE Diagnosis\Service\settings.ini",
     r"Profile\.expo\state.json",
     r"Profile\.gradle\jdks\jdk-17\bin\java.exe",
+    r"Microsoft\Windows\Explorer\iconcache_256.db",
+    r"ProgramData\Razer\Synapse3\Accounts\profile.json",
+    r"Profile\Dropbox\report.docx",
+    r"qBittorrent\BT_backup\a.fastresume",
+    r"Roaming\Apple Computer\MobileSync\Backup\id\Manifest.db",
+    r"Roaming\Apple Computer\iTunes\iTunesPrefs.xml",
+    r"GIMP\3.0\session.xml",
+    r"Roaming\Cemu\shaderCache\transferable\a_shaders.bin",
+    r"Profile\.gem\ruby\3.4.0\gems\rake\rake.rb",
+    r"Profile\_bazel_me\cache\repos\v1\contents\a\file",
+    r"ccache\ccache.conf",
 )
 
 
 def test_new_caches_go_and_user_data_stays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "Profile"))
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setattr(cleaner, "is_admin", lambda: True)
     monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
     caches = [make_old_file(tmp_path, name) for name in _APP_CACHES.values()]
@@ -140,7 +162,7 @@ def test_new_caches_go_and_user_data_stays(tmp_path: Path, monkeypatch: pytest.M
     ]
     # Só se corre o que aponta para a pasta do teste: o resto apagaria no PC a sério
     assert all(
-        location.path.startswith(("%LOCALAPPDATA%", "%USERPROFILE%", "%PROGRAMDATA%"))
+        location.path.startswith(("%LOCALAPPDATA%", "%APPDATA%", "%USERPROFILE%", "%PROGRAMDATA%"))
         for location in locations
     )
 

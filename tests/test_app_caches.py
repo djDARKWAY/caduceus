@@ -83,3 +83,22 @@ def test_lightroom_smart_previews_survive(tmp_path: Path, monkeypatch: pytest.Mo
     cleaner.clean_locations(locations, lambda _: None)
 
     assert not previews.exists() and smart.exists()
+
+
+def test_files_just_deleted_from_dropbox_stay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(cleaner, "running_process_names", lambda: set())
+    deleted = tmp_path / "Dropbox" / ".dropbox.cache" / "report.docx"
+    deleted.parent.mkdir(parents=True)
+    deleted.write_bytes(b"data")
+    two_days_ago = time.time() - 2 * 86400
+    os.utime(deleted, (two_days_ago, two_days_ago))
+    locations = tuple(
+        location for location in apps.LOCATIONS if location.label_key == "category.app_dropbox"
+    )
+
+    cleaner.clean_locations(locations, lambda _: None)
+
+    assert deleted.exists()

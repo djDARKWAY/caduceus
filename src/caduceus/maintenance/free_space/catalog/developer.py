@@ -255,6 +255,40 @@ SOFTWARE = (
             "native-modules-cache",
         ),
     ),
+    # Só o índice e os arquivos `.gem`: as bibliotecas instaladas estão ao lado, na `gems`
+    Software(
+        "category.rubygems_cache",
+        "RubyGems cache",
+        (
+            *folders("%USERPROFILE%", r".gem\specs", r".cache\gem\specs"),
+            *(
+                Location(rf"%USERPROFILE%\{root}\ruby\*\cache", pattern="*.gem", files_only=True)
+                for root in (".gem", r".local\share\gem")
+            ),
+        ),
+        processes=("ruby",),
+    ),
+    Software(
+        "category.scoop_cache",
+        "Scoop downloads",
+        (Location(r"%USERPROFILE%\scoop\cache"),),
+    ),
+    # A `contents`, ao lado, está ligada às compilações já feitas
+    Software(
+        "category.bazel_cache",
+        "Bazel repository cache",
+        (Location(r"%USERPROFILE%\_bazel_*\cache\repos\v1\content_addressable"),),
+        processes=("bazel", "bazelisk"),
+    ),
+    Software(
+        "category.ccache",
+        "ccache",
+        tuple(
+            Location(root, keep=("ccache.conf",))
+            for root in (r"%LOCALAPPDATA%\ccache", r"%USERPROFILE%\.ccache")
+        ),
+        processes=("ccache",),
+    ),
 )
 
 LOCATIONS = locations_of(SOFTWARE)

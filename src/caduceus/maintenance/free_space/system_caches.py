@@ -4,9 +4,9 @@ Limpar as caches do sistema
 Apaga as transferências do Windows Update e da Otimização da Entrega, os relatórios de erros
 antigos e as caches do Windows e de shaders. Limpa ainda os restos de instaladores de drivers
 da NVIDIA e da AMD e as atualizações descarregadas pela NVIDIA App e pelo Logitech G HUB. Apaga
-os registos antigos do ASUS Armoury Crate. Apaga
-também os registos e a cache de análises do Windows Defender (sem tocar na quarentena) e a cache de
-tipos de letra do Windows. Nunca toca nos anexos abertos pelo Outlook.
+os registos antigos do ASUS Armoury Crate e do Razer Synapse. Apaga também os registos e a cache de
+análises do Windows Defender (sem tocar na quarentena), a cache de tipos de letra do Windows e as
+miniaturas do Explorador. Nunca toca nos anexos abertos pelo Outlook.
 O Windows, o Defender e os jogos voltam a criar as caches quando precisam.
 """
 
@@ -94,6 +94,17 @@ LOCATIONS = (
         needs_admin=True,
         files_only=True,
     ),
+    *(
+        Location(
+            rf"%PROGRAMDATA%\Razer\{folder}",
+            "category.razer_logs",
+            pattern="*.log*",
+            min_age_hours=LOG_MIN_AGE_HOURS,
+            needs_admin=True,
+            files_only=True,
+        )
+        for folder in (r"*\Log*", r"Synapse3\Service\Log")
+    ),
     Location(_DEFENDER + r"\Support", "category.defender_cache", needs_admin=True),
     Location(
         _DEFENDER + r"\Scans\History\CacheManager", "category.defender_cache", needs_admin=True
@@ -103,5 +114,13 @@ LOCATIONS = (
         r"%WINDIR%\ServiceProfiles\LocalService\AppData\Local\FontCache",
         "category.font_cache",
         needs_admin=True,
+    ),
+    # O índice e as miniaturas saem juntos, por isso não há idade mínima
+    Location(
+        r"%LOCALAPPDATA%\Microsoft\Windows\Explorer",
+        "category.thumbnail_cache",
+        pattern="thumbcache_*.db",
+        min_age_hours=0,
+        files_only=True,
     ),
 )

@@ -20,7 +20,6 @@ _NEW_TEAMS = r"%LOCALAPPDATA%\Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsof
 _SPOTIFY = r"%LOCALAPPDATA%\Spotify"
 _SPOTIFY_STORE = r"%LOCALAPPDATA%\Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\LocalCache\Spotify"
 _TELEGRAM = r"%APPDATA%\Telegram Desktop\tdata\user_data"
-_VSCODE = r"%APPDATA%\Code"
 _STEAM = r"%PROGRAMFILES(X86)%\Steam"
 _TIKTOK = r"%APPDATA%\TikTok LIVE Studio"
 _OFFICE_WEBVIEW = r"%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\webview2"
@@ -37,6 +36,28 @@ _NVIDIA_CACHES = (
     r"Default\GPUCache",
 )
 _AFFINITY_APPS = ("Designer", "Photo", "Publisher")
+_ABLETON_EDITIONS = ("Suite", "Standard", "Intro", "Lite", "Trial", "Beta")
+_ITUNES_DATA = (
+    r"%APPDATA%\Apple Computer\iTunes",
+    r"%LOCALAPPDATA%\Packages\AppleInc.*\LocalCache\Roaming\Apple Computer\iTunes",
+)
+
+
+def _code_editor(profile: str) -> tuple[Location, ...]:
+    """As caches e os registos do VS Code e dos editores feitos a partir dele."""
+    return (
+        *web_cache(profile),
+        *folders(
+            profile,
+            "CachedData",
+            "CachedExtensionVSIXs",
+            r"WebStorage\*\CacheStorage",
+            r"Crashpad\reports",
+        ),
+        *web_cache(rf"{profile}\Partitions\*"),
+        Location(rf"{profile}\logs", min_age_hours=LOG_MIN_AGE_HOURS),
+    )
+
 
 SOFTWARE = (
     # Do electron-updater só sai o que ele descarregou: a pasta pode ter mais coisas da aplicação
@@ -90,18 +111,7 @@ SOFTWARE = (
     Software(
         "category.app_vscode",
         "VS Code cache",
-        (
-            *web_cache(_VSCODE),
-            *folders(
-                _VSCODE,
-                "CachedData",
-                "CachedExtensionVSIXs",
-                r"WebStorage\*\CacheStorage",
-                r"Crashpad\reports",
-            ),
-            *web_cache(rf"{_VSCODE}\Partitions\*"),
-            Location(rf"{_VSCODE}\logs", min_age_hours=LOG_MIN_AGE_HOURS),
-        ),
+        _code_editor(r"%APPDATA%\Code"),
         processes=("Code", "Code - Insiders"),
     ),
     Software(
@@ -154,8 +164,20 @@ SOFTWARE = (
     Software(
         "category.app_cursor",
         "Cursor cache",
-        web_cache(r"%APPDATA%\Cursor"),
+        _code_editor(r"%APPDATA%\Cursor"),
         processes=("Cursor",),
+    ),
+    Software(
+        "category.app_windsurf",
+        "Windsurf cache",
+        _code_editor(r"%APPDATA%\Windsurf"),
+        processes=("Windsurf",),
+    ),
+    Software(
+        "category.app_sublime_text",
+        "Sublime Text cache",
+        folders(r"%LOCALAPPDATA%\Sublime Text*", "Cache", "Index"),
+        processes=("sublime_text",),
     ),
     Software(
         "category.app_notion",
@@ -279,7 +301,7 @@ SOFTWARE = (
     Software(
         "category.app_adobe",
         "Adobe media cache",
-        folders(r"%APPDATA%\Adobe\Common", "Media Cache Files", "Media Cache"),
+        folders(r"%APPDATA%\Adobe\Common", "Media Cache Files", "Media Cache", "Peak Files"),
         processes=(
             "Adobe Premiere Pro",
             "AfterFX",
@@ -287,6 +309,107 @@ SOFTWARE = (
             "Adobe Media Encoder",
             "Audition",
         ),
+    ),
+    Software(
+        "category.app_camera_raw",
+        "Photoshop and Camera Raw cache",
+        (Location(r"%LOCALAPPDATA%\Adobe\CameraRaw\Cache*"),),
+        processes=("Photoshop", "Lightroom", "Adobe Bridge"),
+    ),
+    Software(
+        "category.app_acrobat",
+        "Adobe Acrobat cache",
+        (
+            Location(r"%USERPROFILE%\AppData\LocalLow\Adobe\Acrobat\DC\Acrobat\Cache"),
+            Location(r"%LOCALAPPDATA%\Adobe\AcroCef\DC\Acrobat\Cache"),
+        ),
+        processes=("Acrobat", "AcroRd32", "AcroCEF", "RdrCEF"),
+    ),
+    # O Dropbox guarda aqui, durante três dias, o que se apagou: só sai o que já passou esse prazo
+    Software(
+        "category.app_dropbox",
+        "Dropbox cache",
+        tuple(
+            Location(rf"%USERPROFILE%\{folder}\.dropbox.cache", min_age_hours=72)
+            for folder in ("Dropbox", "* Dropbox")
+        ),
+        processes=("Dropbox",),
+    ),
+    # Sem processos: o MEGAsync está sempre aberto, e os registos com um dia já não são escritos
+    Software(
+        "category.app_mega",
+        "MEGAsync logs",
+        (logs(r"%LOCALAPPDATA%\Mega Limited\MEGAsync\logs", "*"),),
+    ),
+    Software(
+        "category.app_docker_desktop",
+        "Docker Desktop logs",
+        (Location(r"%LOCALAPPDATA%\Docker\log", min_age_hours=LOG_MIN_AGE_HOURS),),
+        processes=("Docker Desktop", "com.docker.backend"),
+    ),
+    Software(
+        "category.app_webex",
+        "Webex Meetings cache",
+        (Location(r"%LOCALAPPDATA%\WebEx\wbxcache"),),
+        processes=("CiscoCollabHost", "webexmta", "atmgr"),
+    ),
+    # Os torrents e o seu progresso estão ao lado, na `BT_backup`
+    Software(
+        "category.app_qbittorrent",
+        "qBittorrent cache and logs",
+        (
+            Location(r"%LOCALAPPDATA%\qBittorrent\cache"),
+            logs(r"%LOCALAPPDATA%\qBittorrent\logs", "*"),
+        ),
+        processes=("qbittorrent",),
+    ),
+    Software(
+        "category.app_jdownloader",
+        "JDownloader logs",
+        (Location(r"%LOCALAPPDATA%\JDownloader 2*\logs", min_age_hours=LOG_MIN_AGE_HOURS),),
+        processes=("JDownloader2", "javaw"),
+    ),
+    # Só o sistema do iPhone e do iPad já descarregado: as cópias de segurança estão noutra pasta
+    Software(
+        "category.app_itunes",
+        "iPhone and iPad update files (iTunes)",
+        tuple(
+            Location(rf"{root}\* Software Updates", pattern="*.ipsw", files_only=True)
+            for root in _ITUNES_DATA
+        ),
+        processes=("iTunes", "AppleDevices"),
+    ),
+    Software(
+        "category.app_ableton",
+        "Ableton Live cache",
+        (
+            Location(r"%APPDATA%\Ableton\Cache"),
+            Location(r"%LOCALAPPDATA%\Ableton\Cache\cache\decoding"),
+        ),
+        processes=tuple(
+            f"Ableton Live {version} {edition}"
+            for version in range(9, 13)
+            for edition in _ABLETON_EDITIONS
+        ),
+    ),
+    Software(
+        "category.app_krita",
+        "Krita cache",
+        (Location(r"%LOCALAPPDATA%\krita\cache"),),
+        processes=("krita",),
+    ),
+    # O que o GIMP deixa em disco quando vai abaixo, que pode ter o tamanho das imagens abertas
+    Software(
+        "category.app_gimp",
+        "GIMP swap files",
+        (Location(r"%LOCALAPPDATA%\GIMP\*", pattern="gegl-swap-*", files_only=True),),
+        processes=("gimp", "gimp-2.10", "gimp-3", "gimp-3.0", "gimp-3.2"),
+    ),
+    Software(
+        "category.app_handbrake",
+        "HandBrake logs",
+        (logs(r"%APPDATA%\HandBrake\logs", "*"),),
+        processes=("HandBrake", "HandBrake.Worker"),
     ),
     Software(
         "category.app_onedrive",
@@ -355,6 +478,28 @@ SOFTWARE = (
         "PCSX2 cache",
         (Location(r"%USERPROFILE%\Documents\PCSX2\cache"),),
         processes=("pcsx2", "pcsx2-qt", "pcsx2-qtx64"),
+    ),
+    # A `transferable`, ao lado, junta os shaders de horas de jogo e não se volta a obter
+    Software(
+        "category.app_cemu",
+        "Cemu shader cache",
+        (Location(r"%APPDATA%\Cemu\shaderCache\precompiled"),),
+        processes=("Cemu",),
+    ),
+    Software(
+        "category.app_prism_launcher",
+        "Prism Launcher cache",
+        (Location(r"%APPDATA%\PrismLauncher\cache"),),
+        processes=("prismlauncher",),
+    ),
+    Software(
+        "category.app_amazon_games",
+        "Amazon Games logs",
+        tuple(
+            Location(rf"%LOCALAPPDATA%\Amazon Games\Data\{folder}", min_age_hours=LOG_MIN_AGE_HOURS)
+            for folder in ("Logs", "Dumps")
+        ),
+        processes=("Amazon Games", "Amazon Games UI", "Amazon Games Services"),
     ),
     Software(
         "category.app_godot",
