@@ -41,6 +41,7 @@ _WARGAMING = r"%PROGRAMDATA%\Wargaming.net\GameCenter"
 _POWERTOYS = r"%LOCALAPPDATA%\Microsoft\PowerToys"
 _POWERTOYS_LOW = r"%USERPROFILE%\AppData\LocalLow\Microsoft\PowerToys"
 _ABLETON_EDITIONS = ("Suite", "Standard", "Intro", "Lite", "Trial", "Beta")
+_FL_STUDIO_LOGS = r"%USERPROFILE%\Documents\Image-Line\FL Studio\Support\Logs"
 _ITUNES_DATA = (
     r"%APPDATA%\Apple Computer\iTunes",
     r"%LOCALAPPDATA%\Packages\AppleInc.*\LocalCache\Roaming\Apple Computer\iTunes",
@@ -949,6 +950,138 @@ SOFTWARE = (
             logs(r"%USERPROFILE%\VirtualBox VMs\*\*\Logs", "VBox*.log*"),
         ),
         processes=("VirtualBox", "VirtualBoxVM", "VBoxHeadless", "VBoxSVC"),
+    ),
+    Software(
+        "category.app_tlauncher",
+        "TLauncher cache and logs",
+        (
+            Location(r"%APPDATA%\.tlauncher\cache"),
+            Location(r"%APPDATA%\.tlauncher\logs", min_age_hours=LOG_MIN_AGE_HOURS),
+        ),
+        processes=("javaw", "TLauncher"),
+    ),
+    # A `achievements.db` guarda conquistas fixadas e desbloqueios que só existem ali
+    Software(
+        "category.app_duckstation",
+        "DuckStation cache",
+        tuple(
+            Location(rf"{root}\DuckStation\cache", keep=("achievements.db",))
+            for root in ("%LOCALAPPDATA%", r"%USERPROFILE%\Documents")
+        ),
+        processes=("duckstation-qt-x64-ReleaseLTCG", "duckstation-qt-ARM64-ReleaseLTCG"),
+    ),
+    Software(
+        "category.app_ppsspp",
+        "PPSSPP cache",
+        (Location(r"%USERPROFILE%\Documents\PPSSPP\PSP\SYSTEM\CACHE"),),
+        processes=("PPSSPPWindows64", "PPSSPPWindows"),
+    ),
+    # A `cache\shader`, ao lado, junta os shaders de horas de jogo, como no Cemu
+    Software(
+        "category.app_ryujinx",
+        "Ryujinx CPU cache and logs",
+        (
+            Location(r"%APPDATA%\Ryujinx\games\*\cache\cpu"),
+            logs(r"%APPDATA%\Ryujinx\Logs", "*"),
+        ),
+        processes=("Ryujinx",),
+    ),
+    # As cópias automáticas do Inkscape não estão aqui: ver a `INetCache` nas caches do sistema
+    Software(
+        "category.app_inkscape",
+        "Inkscape logs",
+        (logs(r"%APPDATA%\inkscape"),),
+        processes=("inkscape",),
+    ),
+    # A cache do FreeCAD guarda a recuperação de documentos: só saem registos e relatórios de falhas
+    Software(
+        "category.app_freecad",
+        "FreeCAD logs and crash reports",
+        tuple(
+            location
+            for root in (r"%APPDATA%\FreeCAD", r"%APPDATA%\FreeCAD\v*")
+            for location in (logs(root, "FreeCAD*.log"), logs(rf"{root}\CrashReports", "*"))
+        ),
+        processes=("FreeCAD", "FreeCADCmd"),
+    ),
+    Software(
+        "category.app_unity_hub",
+        "Unity Hub logs",
+        (logs(r"%APPDATA%\UnityHub\logs", "*"),),
+        processes=("Unity Hub",),
+    ),
+    # O Cinema 4D grava na `_BugReports` as cenas que recupera depois de uma falha
+    Software(
+        "category.app_cinema4d",
+        "Cinema 4D bug reports",
+        tuple(
+            logs(r"%APPDATA%\Maxon\*\_BugReports", pattern)
+            for pattern in ("*.dmp", "_BugReport*.txt")
+        ),
+        processes=("Cinema 4D",),
+    ),
+    Software(
+        "category.app_shotcut",
+        "Shotcut thumbnails and logs",
+        (
+            Location(r"%LOCALAPPDATA%\Meltytech\Shotcut\thumbnails"),
+            logs(r"%LOCALAPPDATA%\Meltytech\Shotcut", "shotcut-log.*"),
+        ),
+        processes=("shotcut",),
+    ),
+    Software(
+        "category.app_fl_studio",
+        "FL Studio logs",
+        (
+            logs(_FL_STUDIO_LOGS),
+            logs(_FL_STUDIO_LOGS + r"\Startup"),
+            logs(_FL_STUDIO_LOGS + r"\Notifications"),
+            logs(_FL_STUDIO_LOGS + r"\Crash", "*"),
+        ),
+        processes=("FL", "FL64"),
+    ),
+    Software(
+        "category.app_modrinth",
+        "Modrinth App logs",
+        (
+            logs(r"%APPDATA%\ModrinthApp\launcher_logs", "*"),
+            logs(r"%APPDATA%\ModrinthApp\profiles\*\logs", "*"),
+            logs(r"%APPDATA%\ModrinthApp\profiles\*\crash-reports", "*"),
+        ),
+        processes=("Modrinth App", "javaw"),
+    ),
+    Software(
+        "category.app_curseforge",
+        "CurseForge logs",
+        (
+            logs(r"%APPDATA%\CurseForge\Logs", "*"),
+            logs(r"%APPDATA%\CurseForge\agent\logs", "*"),
+            logs(r"%USERPROFILE%\curseforge\minecraft\Instances\*\logs", "*"),
+            logs(r"%USERPROFILE%\curseforge\minecraft\Instances\*\crash-reports", "*"),
+        ),
+        processes=("CurseForge", "javaw"),
+    ),
+    Software(
+        "category.app_lunar_client",
+        "Lunar Client logs",
+        tuple(
+            logs(rf"%USERPROFILE%\.lunarclient\{folder}", "*.log*")
+            for folder in ("logs", r"logs\*", r"offline\*\logs")
+        ),
+        processes=("Lunar Client", "javaw"),
+    ),
+    Software(
+        "category.app_geforce_now",
+        "GeForce NOW logs",
+        (logs(r"%LOCALAPPDATA%\NVIDIA Corporation\GeForceNOW", "*.log*"),),
+        processes=("GeForceNOW",),
+    ),
+    # Os discos virtuais (`Engine`), com as aplicações e os jogos instalados, ficam de fora
+    Software(
+        "category.app_bluestacks",
+        "BlueStacks logs",
+        (logs(r"%PROGRAMDATA%\BlueStacks_nxt\Logs", "*.log*"),),
+        processes=("HD-Player",),
     ),
 )
 

@@ -59,6 +59,15 @@ def test_outlook_attachments_survive(tmp_path: Path) -> None:
     assert not cached.exists()
 
 
+def test_inkscape_autosaves_survive_the_internet_cache(tmp_path: Path) -> None:
+    cache = tmp_path / "Microsoft" / "Windows" / "INetCache"
+    autosave = make_old_file(cache, r"inkscape\drawing-autosave.svg")
+
+    clean(system_caches.LOCATIONS, r"%LOCALAPPDATA%\Microsoft\Windows\INetCache")
+
+    assert autosave.exists()
+
+
 @pytest.fixture
 def only_dart(monkeypatch: pytest.MonkeyPatch) -> None:
     dart = tuple(loc for loc in developer.LOCATIONS if loc.label_key == "category.dart_cache")
@@ -145,6 +154,22 @@ _APP_CACHES = {
     "category.app_vegas": r"VEGAS Pro\22.0\vegas.log",
     "category.selenium_cache": r"Profile\.cache\selenium\chromedriver\win64\1\driver",
     "category.webdriver_manager_cache": r"Profile\.wdm\drivers\chromedriver\driver",
+    "category.app_tlauncher": r"Roaming\.tlauncher\cache\https_piston\a.json",
+    "category.app_duckstation": r"DuckStation\cache\gamelist.cache",
+    "category.app_ppsspp": r"Profile\Documents\PPSSPP\PSP\SYSTEM\CACHE\ID.vkshadercache",
+    "category.app_ryujinx": r"Roaming\Ryujinx\games\0100\cache\cpu\0\a.cache",
+    "category.app_inkscape": r"Roaming\inkscape\extension-errors.log",
+    "category.app_freecad": r"Roaming\FreeCAD\v1-1\FreeCAD.log",
+    "category.app_unity_hub": r"Roaming\UnityHub\logs\info-log.json",
+    "category.app_cinema4d": r"Roaming\Maxon\Cinema 4D 2026\_BugReports\crash.dmp",
+    "category.app_shotcut": r"Meltytech\Shotcut\thumbnails\a.png",
+    "category.app_fl_studio": r"Profile\Documents\Image-Line\FL Studio\Support\Logs\Crash\a.txt",
+    "category.app_modrinth": r"Roaming\ModrinthApp\profiles\p\logs\latest.log",
+    "category.app_curseforge": r"Profile\curseforge\minecraft\Instances\p\logs\latest.log",
+    "category.app_lunar_client": r"Profile\.lunarclient\offline\1.21\logs\latest.log",
+    "category.app_geforce_now": r"NVIDIA Corporation\GeForceNOW\geronimo.log.bak",
+    "category.app_bluestacks": r"ProgramData\BlueStacks_nxt\Logs\Player.log",
+    "category.nvidia_shader_cache": r"Profile\AppData\LocalLow\NVIDIA\DXCache\a.nvph",
 }
 _USER_DATA_BESIDE_THE_CACHES = (
     r"ProgramData\Jellyfin\Server\data\jellyfin.db",
@@ -199,6 +224,24 @@ _USER_DATA_BESIDE_THE_CACHES = (
     r"Profile\Documents\Wondershare\Wondershare Filmora\Projects\film.wfp",
     r"VEGAS Pro\22.0\recovery.veg.bak",
     r"Profile\.cache\selenium\se-config.toml",
+    r"Roaming\.tlauncher\tlauncher-2.0.properties",
+    r"Roaming\.tlauncher\starter\launcher.jar",
+    r"DuckStation\cache\achievements.db",
+    r"DuckStation\memcards\a.mcd",
+    r"Profile\Documents\PPSSPP\PSP\SAVEDATA\ID\a.bin",
+    r"Roaming\Ryujinx\games\0100\cache\shader\guest.toc",
+    r"Roaming\Ryujinx\bis\user\save\1\a",
+    r"Roaming\inkscape\preferences.xml",
+    r"Roaming\FreeCAD\v1-1\user.cfg",
+    r"Roaming\FreeCAD\v1-1\Macro\notes.log",
+    r"Roaming\Maxon\Cinema 4D 2026\_BugReports\scene_recovery.c4d",
+    r"Meltytech\Shotcut\proxies\a.mp4",
+    r"Profile\Documents\Image-Line\FL Studio\Projects\a.flp",
+    r"Roaming\ModrinthApp\profiles\p\saves\world\level.dat",
+    r"Profile\curseforge\minecraft\Instances\p\saves\world\level.dat",
+    r"Profile\.lunarclient\settings\game\options.json",
+    r"NVIDIA Corporation\GeForceNOW\sharedstorage.json",
+    r"ProgramData\BlueStacks_nxt\Engine\Pie64\Data.vhdx",
 )
 
 

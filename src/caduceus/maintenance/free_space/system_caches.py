@@ -41,6 +41,10 @@ LOCATIONS = (
     Location(r"%LOCALAPPDATA%\D3DSCache", "category.directx_shader_cache"),
     Location(r"%LOCALAPPDATA%\NVIDIA\DXCache", "category.nvidia_shader_cache"),
     Location(r"%LOCALAPPDATA%\NVIDIA\GLCache", "category.nvidia_shader_cache"),
+    *(
+        Location(rf"%USERPROFILE%\AppData\LocalLow\NVIDIA\{folder}", "category.nvidia_shader_cache")
+        for folder in ("DXCache", r"PerDriverVersion\DXCache")
+    ),
     Location(r"%LOCALAPPDATA%\AMD\DxCache", "category.amd_shader_cache"),
     Location(r"%LOCALAPPDATA%\AMD\GLCache", "category.amd_shader_cache"),
     *(
@@ -58,11 +62,12 @@ LOCATIONS = (
         _PACKAGES + r"\Microsoft.Windows.Search_cw5n1h2txyewy\AC\INetCache",
         "category.search_cache",
     ),
-    # O Outlook abre os anexos em `Content.Outlook`, e o que o utilizador edita e guarda fica lá
+    # O Outlook abre os anexos em `Content.Outlook`, e o que o utilizador edita e guarda fica lá.
+    # Em `inkscape` estão as cópias automáticas do Inkscape (a pasta de cache do utilizador da GLib)
     Location(
         r"%LOCALAPPDATA%\Microsoft\Windows\INetCache",
         "category.internet_cache",
-        keep=("Content.Outlook",),
+        keep=("Content.Outlook", "inkscape"),
     ),
     Location(r"%SYSTEMDRIVE%\NVIDIA", _DRIVERS, needs_admin=True),
     Location(r"%SYSTEMDRIVE%\AMD", _DRIVERS, needs_admin=True),
