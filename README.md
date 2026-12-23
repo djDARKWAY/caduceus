@@ -103,7 +103,7 @@ Running programs are skipped. Cookies, passwords, history, profiles, projects, l
 - **Docker** removes unused images downloaded from a registry and build cache, both older than 30 days. Local-only images, containers and volumes are kept. See [Docker pruning](https://docs.docker.com/engine/manage-resources/pruning/).
 - **Uninstalled app leftovers** removes caches of uninstalled apps and whole folders of known vendors with no program, service or process left. These folders may hold settings, saved games or games, so check each path.
 - **Folders with no installed app** lists `AppData\Local`, `AppData\LocalLow` and `AppData\Roaming` folders that nothing on the PC recognises and that have not changed for 30 days. They are not necessarily leftovers. Selected folders go to the Recycle Bin.
-- **Empty folders** searches fixed drives and personal folders, skipping Windows, projects and installed programs. In `AppData` and dot folders, only those empty for 30 days are listed. A program may expect one of them, although most recreate it.
+- **Empty folders** searches fixed drives and personal folders, skipping Windows, projects and installed programs. In `AppData` and the rest of your user folder, only those empty for 30 days are listed, and the folders Windows creates there are kept. A program may expect one of them, although most recreate it.
 
 ### Memory and processes
 

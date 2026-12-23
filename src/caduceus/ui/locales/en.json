@@ -579,7 +579,7 @@
   "cleanup.duplicate.copies": "Copies",
   "cleanup.duplicate.item": "Keep: {path}\nRemove {count}:\n{copies}\nSame name and identical bytes, checked again before deletion.",
   "cleanup.empty_folders": "Empty folders",
-  "cleanup.empty_folders.description": "Finds empty folders on your fixed drives, Program Files, ProgramData and personal folders. A chain of folders that only contains empty folders is listed once, by its top folder. Folders inside installed programs, projects and Windows are kept.\nIn AppData and in the dot folders of your profile, folders that have been empty for {days} days are listed at any depth, one line per application. A program may expect one of them; most create it again.",
+  "cleanup.empty_folders.description": "Finds empty folders on your fixed drives, Program Files, ProgramData and personal folders. A chain of folders that only contains empty folders is listed once, by its top folder. Folders inside installed programs, projects and Windows are kept.\nIn AppData and in the rest of your user folder, folders that have been empty for {days} days are listed at any depth, one line per application. The folders Windows creates there and hidden folders are kept. A program may expect one of them; most create it again.",
   "cleanup.empty.title": "EMPTY FOLDERS",
   "cleanup.empty.item": "{path}\nRemoved with the empty folders inside it, only if all are still empty.",
   "cleanup.empty.app_item": "{count} empty folders of this application, unchanged for {days} days. Press V to list them. Each is checked again before it is removed.",

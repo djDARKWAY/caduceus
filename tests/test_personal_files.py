@@ -212,9 +212,13 @@ def test_old_empty_app_folders_are_removed(
     project = local / "Project"
     repository = local / "Repository"
     kept = local / "Temp"  # o Windows conta encontrá-la
-    loose = personal_root / "not-a-dot-folder"  # no perfil só contam as começadas por ponto
+    loose = personal_root / "ansel"
+    windows_folders = [personal_root / name for name in ("Saved Games", "Favorites", "OneDrive")]
+    in_documents = personal_root / "Documents" / "empty"  # procura-se como pasta pessoal
     recent = local / "JustCreated"
     for folder in (gone, nested, tool_data, program / "plugins", project / "empty", kept, loose):
+        folder.mkdir(parents=True)
+    for folder in (*windows_folders, in_documents):
         folder.mkdir(parents=True)
     (repository / "objects").mkdir(parents=True)
     (repository / "refs").mkdir()
@@ -224,6 +228,7 @@ def test_old_empty_app_folders_are_removed(
     (repository / "HEAD").write_bytes(b"ref")
     make_old(gone, gone.parent, nested, nested.parent, used, tool_data, tool_data.parent)
     make_old(program / "plugins", project / "empty", repository / "refs", kept, loose)
+    make_old(*windows_folders, in_documents, in_documents.parent)
     recent.mkdir()
     # Como o AppData a sério, que vem oculto
     assert ctypes.windll.kernel32.SetFileAttributesW(str(app_data), stat.FILE_ATTRIBUTE_HIDDEN)
@@ -231,12 +236,13 @@ def test_old_empty_app_folders_are_removed(
 
     found = personal_files.find_empty_app_data_folders(roots)
 
-    assert set(found) == {local / "Gone", used / "data", personal_root / ".tool"}
+    assert set(found) == {local / "Gone", used / "data", personal_root / ".tool", loose}
     outcome = personal_files.delete_empty_folders(found, roots)(lambda _: None)
-    assert outcome.items == 6 and not outcome.failures
+    assert outcome.items == 7 and not outcome.failures
     assert not any(folder.exists() for folder in found)
     assert all(
         folder.is_dir()
-        for folder in (program / "plugins", project / "empty", repository / "refs", kept, loose)
+        for folder in (program / "plugins", project / "empty", repository / "refs", kept)
     )
+    assert all(folder.is_dir() for folder in (*windows_folders, in_documents))
     assert recent.is_dir() and used.is_dir()

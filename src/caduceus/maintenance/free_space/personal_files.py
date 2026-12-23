@@ -3,9 +3,9 @@ Duplicados e pastas vazias
 
 Deteção e remoção conservadora. Os duplicados procuram-se só nas pastas pessoais, e só entre
 ficheiros do utilizador com o mesmo nome e o mesmo conteúdo. As pastas vazias procuram-se nas
-pastas pessoais, nos discos fixos, no AppData e nas pastas do perfil começadas por ponto; de cada
-árvore de pastas vazias mostra-se só a de cima. Nas pastas das aplicações só contam as que estão
-vazias há algum tempo.
+pastas pessoais, nos discos fixos, no AppData e no resto do perfil; de cada árvore de pastas
+vazias mostra-se só a de cima. No AppData e no resto do perfil só contam as que estão vazias há
+algum tempo.
 """
 
 import ctypes
@@ -95,6 +95,25 @@ APP_DATA_KEPT = frozenset(
         "publishers",
         "temp",
         "virtualstore",
+    }
+)
+# As pastas que o Windows cria no perfil e conta encontrar. Nas pessoais procura-se à parte
+_PROFILE_KEPT = frozenset(
+    {
+        "3d objects",
+        "contacts",
+        "crossdevice",
+        "desktop",
+        "documents",
+        "downloads",
+        "favorites",
+        "links",
+        "music",
+        "onedrive",
+        "pictures",
+        "saved games",
+        "searches",
+        "videos",
     }
 )
 _SECONDS_PER_DAY = 86400
@@ -528,8 +547,7 @@ def find_empty_folders(roots: Sequence[Path]) -> list[Path]:
 
 
 def app_data_roots() -> tuple[Path, ...]:
-    """Onde as aplicações guardam os seus dados: as três pastas do AppData e o perfil, onde só
-    contam as pastas começadas por ponto."""
+    """Onde as aplicações guardam os seus dados: as três pastas do AppData e o perfil."""
     app_data = _app_data()
     if app_data is None:
         return ()
@@ -584,7 +602,7 @@ def find_empty_app_data_folders(roots: Sequence[Path]) -> list[Path]:
     for root in roots:
         for entry in _listing(root) or ():
             name = entry.name.casefold()
-            if name in APP_DATA_KEPT or (root == profile and not name.startswith(".")):
+            if name in APP_DATA_KEPT or (root == profile and name in _PROFILE_KEPT):
                 continue
             if _searchable(entry, programs, dot_names=True):
                 tree = empty_tree(Path(entry.path))
